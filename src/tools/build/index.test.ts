@@ -290,7 +290,7 @@ test("build-explain_artefacts explains every emitted path", async () => {
   assert.deepEqual(payload.catalogue, {
     state: "available",
     catalogueFormat: 1,
-    sourceArtifact: "eu.exeris:exeris-codegen-java:0.11.0",
+    sourceArtifact: "eu.exeris:exeris-codegen-java:0.12.0",
   });
   assert.equal(byPath.get("openapi/station-api.yaml")?.generator, "KernelOpenApiGenerator");
 });
@@ -360,6 +360,75 @@ test("the generated-test root is reported alongside the main one", async () => {
   assert.equal(payload.roots.length, 2);
   const test = payload.artefacts.find((a: { root: string }) => a.root === "src/test/generated/java");
   assert.equal(test.generator, "KernelHandlerTestGenerator");
+});
+
+const IT_FILES = [
+  "com/example/testsupport/ApplicationUnderTest.java",
+  `${PKG}/handler/StationCrudIT.java`,
+  `${PKG}/handler/DepotCrudIT.java`,
+];
+
+test("the generated integration-test root is explained by its own rows", async () => {
+  const root = generatedProject();
+  writeTree(root, "src/test/generated-it/java", IT_FILES);
+  const payload = JSON.parse(text(await toolsFor(root).get("build-explain_artefacts")!.handler({})));
+  assert.deepEqual(payload.roots[1], { root: "src/test/generated-it/java", generatedFiles: IT_FILES.length });
+  assert.equal(payload.total, L1_FILES.length + IT_FILES.length);
+  const explained = payload.artefacts
+    .filter((a: { root: string }) => a.root === "src/test/generated-it/java")
+    .map((a: { catalogueId: string }) => a.catalogueId);
+  assert.deepEqual(explained.sort(), ["crud-integration-test", "crud-integration-test", "integration-test-support"]);
+  assert.equal(payload.missingOnDisk, undefined);
+
+  const filtered = JSON.parse(
+    text(await toolsFor(root).get("build-explain_artefacts")!.handler({ entity: "Station" })),
+  );
+  const paths = filtered.artefacts.map((a: { path: string }) => a.path);
+  assert.ok(paths.includes(`${PKG}/handler/StationCrudIT.java`));
+  assert.ok(paths.includes("com/example/testsupport/ApplicationUnderTest.java"));
+  assert.ok(!paths.includes(`${PKG}/handler/DepotCrudIT.java`));
+});
+
+test("a project without an integration-test tree reports no such root", async () => {
+  const tools = toolsFor(generatedProject());
+  const explained = JSON.parse(text(await tools.get("build-explain_artefacts")!.handler({})));
+  assert.deepEqual(explained.roots, [{ root: "src/main/generated/java", generatedFiles: L1_FILES.length }]);
+  const state = JSON.parse(text(await tools.get("build-get_detach_state")!.handler({})));
+  assert.deepEqual(state.roots.map((r: { root: string }) => r.root), ["src/main/generated/java"]);
+  assert.ok(!state.evidence.some((e: string) => e.includes("generated-it")));
+});
+
+// Detach moves the main generated root only, so the integration tests stay the
+// pipeline's even after the application sources have been taken over.
+test("the integration-test tree stays pipeline-owned after a detach", async () => {
+  const root = projectWith(BUILT);
+  mkdirSync(join(root, "src/main/java"), { recursive: true });
+  writeFileSync(join(root, "src/main/java/.exeris-codegen-manifest"), manifestBody(L1_FILES));
+  writeTree(root, "src/test/generated-it/java", IT_FILES);
+
+  const payload = JSON.parse(text(await toolsFor(root).get("build-get_detach_state")!.handler({})));
+  assert.equal(payload.state, "l2_detached");
+  assert.deepEqual(payload.roots, [
+    { root: "src/test/generated-it/java", layer: "L1", ownedByPipeline: IT_FILES.length },
+    { root: "src/main/java", layer: "L2", ownedByPipeline: 0 },
+  ]);
+});
+
+test("an integration-test root symlinked outside the project is refused", async () => {
+  const outside = mkdtempSync(join(tmpdir(), "exeris-outside-it-"));
+  roots.push(outside);
+  writeFileSync(join(outside, ".exeris-codegen-manifest"), manifestBody(IT_FILES));
+
+  const root = generatedProject();
+  mkdirSync(join(root, "src/test/generated-it"), { recursive: true });
+  symlinkSync(outside, join(root, "src/test/generated-it/java"));
+
+  const tools = toolsFor(root);
+  for (const name of ["build-explain_artefacts", "build-get_detach_state"]) {
+    const res = await tools.get(name)!.handler({});
+    assert.equal(res.isError, true, name);
+    assert.match(text(res), /sandbox escape/, name);
+  }
 });
 
 test("a manifest path that is gone from disk is reported rather than implied", async () => {
@@ -613,10 +682,10 @@ async function explainSkew(pom: string, tools: (root: string) => Map<string, Reg
 }
 
 test("build-explain_artefacts reports a project on the catalogue's tooling release as aligned", async () => {
-  assert.deepEqual(await explainSkew(appParentPom("0.11.0")), {
+  assert.deepEqual(await explainSkew(appParentPom("0.12.0")), {
     status: "aligned",
-    bundledToolingVersion: "0.11.0",
-    projectToolingVersion: "0.11.0",
+    bundledToolingVersion: "0.12.0",
+    projectToolingVersion: "0.12.0",
     source: "app-parent",
   });
 });
@@ -625,23 +694,23 @@ test("build-explain_artefacts reports a project on another tooling release as sk
   const skew = await explainSkew(appParentPom("0.9.1"));
   assert.equal(skew.status, "skew_detected");
   assert.equal(skew.projectToolingVersion, "0.9.1");
-  assert.equal(skew.bundledToolingVersion, "0.11.0");
+  assert.equal(skew.bundledToolingVersion, "0.12.0");
   assert.match(skew.warning, /0\.9\.1/);
 });
 
 test("build-explain_artefacts reports the tooling skew as unknown when the project pins nothing", async () => {
   const skew = await explainSkew("<project/>");
   assert.equal(skew.status, "unknown");
-  assert.equal(skew.bundledToolingVersion, "0.11.0");
+  assert.equal(skew.bundledToolingVersion, "0.12.0");
   assert.match(skew.reason, /no tooling version is pinned/);
 });
 
 test("build-explain_artefacts reports the tooling skew as unknown when the bundle carries no catalogue", async () => {
   const absent: BundleState = { state: "unavailable", reason: "no bundle (test)", remedy: "pack it (test)" };
-  const skew = await explainSkew(appParentPom("0.11.0"), (root) =>
+  const skew = await explainSkew(appParentPom("0.12.0"), (root) =>
     new Map(registerBuildTools(configFor(root), absent).map((t) => [t.definition.name, t])),
   );
   assert.equal(skew.status, "unknown");
   assert.equal(skew.bundledToolingVersion, "unknown");
-  assert.equal(skew.projectToolingVersion, "0.11.0");
+  assert.equal(skew.projectToolingVersion, "0.12.0");
 });
