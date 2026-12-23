@@ -1,5 +1,5 @@
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo, Socket } from "node:net";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
@@ -13,7 +13,7 @@ import {
 } from "@modelcontextprotocol/server";
 
 import type { HttpSettings } from "../config/transport.js";
-import { clientKey } from "./client.js";
+import { addressKey, clientKey } from "./client.js";
 import { RateLimiter } from "./rate-limit.js";
 
 // Streamable HTTP over node:http.
@@ -41,6 +41,10 @@ const EXCHANGE_TIMEOUT_MS = 60_000;
 /** How often node:http looks for connections past the timeouts above. */
 const TIMEOUT_CHECK_MS = 2_000;
 const MAX_CONNECTIONS = 1024;
+/** Connections one address may hold when clients connect directly. */
+const MAX_CONNECTIONS_PER_CLIENT = 128;
+/** How long the rest of an oversized body is discarded before the connection is cut. */
+const DISCARD_MS = 1_000;
 /** How long a shutdown waits for responses in flight. */
 const SHUTDOWN_GRACE_MS = 5_000;
 
@@ -52,6 +56,7 @@ export interface HttpTimeouts {
   readonly requestMs?: number;
   readonly exchangeMs?: number;
   readonly graceMs?: number;
+  readonly discardMs?: number;
 }
 
 export interface HttpListener {
@@ -99,16 +104,17 @@ export async function listenHttp(
       return refuse(res, 415, "Content-Type must be application/json");
     }
 
-    const busy = slots.take(client);
-    if (busy !== null) return refuse(res, busy, "Too many requests in progress", { "Retry-After": "1" });
+    const held = slots.hold(client);
+    const busy = held.take(1);
+    if (busy !== null) return tooBusy(res, busy);
     try {
-      await exchange(req, res, client);
+      await exchange(req, res, client, held);
     } finally {
-      slots.release(client);
+      held.release();
     }
   }
 
-  async function exchange(req: IncomingMessage, res: ServerResponse, client: string): Promise<void> {
+  async function exchange(req: IncomingMessage, res: ServerResponse, client: string, held: Hold): Promise<void> {
     const abort = new AbortController();
     const deadline = setTimeout(() => res.destroy(), exchangeMs);
     res.once("close", () => {
@@ -117,20 +123,28 @@ export async function listenHttp(
     });
 
     const bytes = await readBody(req, settings.maxBodyBytes);
-    if (bytes === null) return refuse(res, 413, `Request body must not exceed ${settings.maxBodyBytes} bytes`);
+    if (bytes === null) {
+      const cut = setTimeout(() => req.socket.destroy(), timeouts.discardMs ?? DISCARD_MS);
+      req.once("close", () => clearTimeout(cut));
+      return refuse(res, 413, `Request body must not exceed ${settings.maxBodyBytes} bytes`);
+    }
     let parsedBody: unknown;
     try {
       parsedBody = JSON.parse(bytes.toString("utf8"));
     } catch {
       return refuse(res, 400, "Parse error: the request body is not valid JSON", {}, ProtocolErrorCode.ParseError);
     }
-    // A batch is as many requests as it holds.
+    // A batch is as many requests as it holds, in the rate and in the slots:
+    // its answers are kept in memory together until the client has read them.
     if (Array.isArray(parsedBody) && parsedBody.length > 1) {
-      if (parsedBody.length > settings.requestsPerMinute) {
-        return refuse(res, 400, "The batch is larger than the rate limit allows", {}, ProtocolErrorCode.InvalidRequest);
+      const most = Math.min(slots.perClient, settings.requestsPerMinute);
+      if (parsedBody.length > most) {
+        return refuse(res, 400, `A batch must not hold more than ${most} messages`, {}, ProtocolErrorCode.InvalidRequest);
       }
       const wait = limiter.take(client, parsedBody.length - 1);
       if (wait > 0) return tooMany(res, wait);
+      const busy = held.take(parsedBody.length - 1);
+      if (busy !== null) return tooBusy(res, busy);
     }
 
     const request = new Request(`http://localhost${MCP_PATH}`, {
@@ -169,6 +183,8 @@ export async function listenHttp(
     },
   );
   server.maxConnections = MAX_CONNECTIONS;
+  // A trusted proxy is one address carrying everyone, so the share is for direct clients only.
+  if (!settings.trustProxy) limitConnections(server, MAX_CONNECTIONS_PER_CLIENT);
   // Closes a connection on which nothing moves, one that never sent a request included.
   server.setTimeout(exchangeMs);
 
@@ -194,35 +210,68 @@ export async function listenHttp(
   };
 }
 
+/** The slots one HTTP request holds. */
+interface Hold {
+  /** Null when `count` more slots were taken, else the status to refuse with. */
+  take(count: number): 429 | 503 | null;
+  /** Give back every slot taken. */
+  release(): void;
+}
+
 /**
- * The requests being served. One client holds at most a quarter of the slots,
- * so that a client sending its bodies slowly cannot keep everyone else out.
+ * The JSON-RPC requests being served, which bounds the answers held in memory.
+ * One client holds at most a quarter of the slots, so that a client sending its
+ * bodies slowly cannot keep everyone else out.
  */
 class Slots {
+  readonly perClient: number;
   readonly #held = new Map<string, number>();
-  readonly #perClient: number;
   #total = 0;
 
   constructor(private readonly max: number) {
-    this.#perClient = Math.ceil(max / 4);
+    this.perClient = Math.ceil(max / 4);
   }
 
-  /** Null when a slot was taken, else the status to refuse with. */
-  take(client: string): 429 | 503 | null {
-    const held = this.#held.get(client) ?? 0;
-    if (this.#total >= this.max) return 503;
-    if (held >= this.#perClient) return 429;
-    this.#total += 1;
-    this.#held.set(client, held + 1);
-    return null;
+  hold(client: string): Hold {
+    let mine = 0;
+    return {
+      take: (count) => {
+        const held = this.#held.get(client) ?? 0;
+        if (this.#total + count > this.max) return 503;
+        if (held + count > this.perClient) return 429;
+        this.#total += count;
+        this.#held.set(client, held + count);
+        mine += count;
+        return null;
+      },
+      release: () => {
+        this.#total -= mine;
+        const held = (this.#held.get(client) ?? 0) - mine;
+        if (held <= 0) this.#held.delete(client);
+        else this.#held.set(client, held);
+        mine = 0;
+      },
+    };
   }
+}
 
-  release(client: string): void {
-    this.#total -= 1;
-    const held = this.#held.get(client)! - 1;
-    if (held === 0) this.#held.delete(client);
-    else this.#held.set(client, held);
-  }
+/** Close a connection at once when its address already holds `max` of them. */
+function limitConnections(server: Server, max: number): void {
+  const open = new Map<string, number>();
+  server.on("connection", (socket: Socket) => {
+    const client = addressKey(socket.remoteAddress ?? "");
+    const held = open.get(client) ?? 0;
+    if (held >= max) {
+      socket.destroy();
+      return;
+    }
+    open.set(client, held + 1);
+    socket.once("close", () => {
+      const left = open.get(client)! - 1;
+      if (left === 0) open.delete(client);
+      else open.set(client, left);
+    });
+  });
 }
 
 function pathOf(url: string | undefined): string | null {
@@ -243,8 +292,8 @@ function headersOf(req: IncomingMessage): Headers {
 
 /**
  * The request body, or null once it exceeds `max` bytes. The rest of an
- * oversized body is discarded as it arrives, not kept, so that the client
- * finishes sending and reads the refusal.
+ * oversized body is discarded as it arrives, not kept, so that a client that
+ * finishes sending soon reads the refusal.
  */
 function readBody(req: IncomingMessage, max: number): Promise<Buffer | null> {
   return new Promise((resolve, reject) => {
@@ -266,6 +315,10 @@ function readBody(req: IncomingMessage, max: number): Promise<Buffer | null> {
     req.once("error", reject);
     req.once("close", () => reject(new Error("The request ended before its body did")));
   });
+}
+
+function tooBusy(res: ServerResponse, status: 429 | 503): void {
+  refuse(res, status, "Too many requests in progress", { "Retry-After": "1" });
 }
 
 function tooMany(res: ServerResponse, seconds: number): void {

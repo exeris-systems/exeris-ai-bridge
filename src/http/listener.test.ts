@@ -365,6 +365,65 @@ test("requests in progress are capped, for one client below the total", async ()
   assert.equal((await ping(port, { "X-Forwarded-For": "203.0.113.3" })).status, 200);
 });
 
+test("a batch takes one slot per message, up to one client's share", async () => {
+  const slow = slowServer();
+  const port = await start({ maxConcurrent: 8, trustProxy: true }, slow);
+  const batch = (size: number, client: string) =>
+    send(port, {
+      headers: { ...MCP_HEADERS, "MCP-Protocol-Version": "2025-03-26", "X-Forwarded-For": client },
+      body: `[${Array.from({ length: size }, (_, i) => rpcBody("ping", {}, i)).join(",")}]`,
+    });
+  const tooLarge = await batch(3, "203.0.113.1");
+  assert.equal(tooLarge.status, 400);
+  assert.equal(messageOf(tooLarge).error.message, "A batch must not hold more than 2 messages");
+
+  const pending = send(port, {
+    headers: { ...MCP_HEADERS, "X-Forwarded-For": "203.0.113.1" },
+    body: rpcBody("tools/call", { name: "slow", arguments: {} }),
+  });
+  await slow.called;
+  assert.equal((await batch(2, "203.0.113.1")).status, 429);
+  assert.equal((await batch(2, "203.0.113.2")).status, 200);
+  slow.answer();
+  await pending;
+  assert.equal((await batch(2, "203.0.113.1")).status, 200);
+});
+
+test("one address cannot take every connection", { timeout: 20_000 }, async (t) => {
+  const port = await start();
+  const sockets = Array.from({ length: 140 }, () => connect(port, "127.0.0.1").on("error", () => {}));
+  t.after(() => sockets.forEach((socket) => socket.destroy()));
+  let closed = 0;
+  await new Promise<void>((resolve) => {
+    for (const socket of sockets) {
+      socket.on("close", () => {
+        closed += 1;
+        if (closed === 12) resolve();
+      });
+    }
+  });
+  sockets.find((socket) => !socket.destroyed)!.destroy();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal((await send(port, { method: "GET", path: "/healthz" })).status, 200);
+});
+
+test("an oversized body that never ends is cut off", { timeout: 20_000 }, async () => {
+  const port = await start({ maxBodyBytes: 1024 }, { discardMs: 200 });
+  const started = performance.now();
+  const upload = request({ host: "127.0.0.1", port, method: "POST", path: "/mcp", headers: { ...MCP_HEADERS, "Transfer-Encoding": "chunked" } });
+  const answered = new Promise<number | undefined>((resolve) => upload.on("response", (res) => resolve(res.resume().statusCode)));
+  const cut = new Promise<void>((resolve) => upload.on("close", resolve));
+  upload.on("error", () => {});
+  const timer = setInterval(() => upload.write("x".repeat(2048)), 20);
+  try {
+    assert.equal(await answered, 413);
+    await cut;
+  } finally {
+    clearInterval(timer);
+  }
+  assert.ok(performance.now() - started < 5000);
+});
+
 // ---------------------------------------------------------------------------
 // For how long
 

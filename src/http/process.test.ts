@@ -143,6 +143,7 @@ test("a setting that cannot be honoured stops the start with one clear line", { 
   for (const [env, message] of [
     [{ EXERIS_AI_BRIDGE_TRANSPORT: "sse" }, 'EXERIS_AI_BRIDGE_TRANSPORT must be stdio or http — got "sse".'],
     [{ EXERIS_AI_BRIDGE_TRANSPORT: "http", EXERIS_AI_BRIDGE_HTTP_PORT: "http" }, "EXERIS_AI_BRIDGE_HTTP_PORT must be"],
+    [{ EXERIS_AI_BRIDGE_TRANSPORT: "http", EXERIS_AI_BRIDGE_HTTP_HOST: "no.such.host.invalid" }, 'cannot listen on EXERIS_AI_BRIDGE_HTTP_HOST "no.such.host.invalid"'],
   ] as const) {
     const { child, stderr } = start(t, env);
     const [code] = await once(child, "close");

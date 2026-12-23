@@ -54,7 +54,8 @@ export function resolveTransport(env: NodeJS.ProcessEnv = process.env): Transpor
 export function loadHttpSettings(env: NodeJS.ProcessEnv = process.env): HttpSettings {
   const d = HTTP_DEFAULTS;
   return {
-    host: read(env, "HTTP_HOST") ?? d.host,
+    // The listener takes an IPv6 address bare; the allow-list writes it in brackets.
+    host: (read(env, "HTTP_HOST") ?? d.host).replace(/^\[(.+)\]$/, "$1"),
     port: integer(env, "HTTP_PORT", d.port, 0, 65_535),
     allowedHosts: hostnames(env, "HTTP_ALLOWED_HOSTS") ?? d.allowedHosts,
     trustProxy: flag(env, "HTTP_TRUST_PROXY", d.trustProxy),

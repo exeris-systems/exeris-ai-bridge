@@ -40,7 +40,11 @@ async function serveHttp(): Promise<void> {
   const config = hostedConfig();
   const bundle = hostedBundle();
   const create = bridgeServerFactory(config, bundle);
-  const listener = await listenHttp(({ era }) => create({ modern: era === "modern" }), settings);
+  const listener = await listenHttp(({ era }) => create({ modern: era === "modern" }), settings).catch((err: NodeJS.ErrnoException) => {
+    throw new StartupError(
+      `cannot listen on EXERIS_AI_BRIDGE_HTTP_HOST ${JSON.stringify(settings.host)}, EXERIS_AI_BRIDGE_HTTP_PORT ${settings.port}: ${err.code ?? err.message}.`,
+    );
+  });
 
   const { address, port, family } = listener.address;
   const authority = family === "IPv6" ? `[${address}]:${port}` : `${address}:${port}`;

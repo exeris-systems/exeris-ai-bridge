@@ -92,7 +92,7 @@ limits than the ones asked for is worse than none.
 | `EXERIS_AI_BRIDGE_HTTP_TRUST_PROXY` | `false` | `true` when every request arrives through a reverse proxy that appends the client to `X-Forwarded-For` |
 | `EXERIS_AI_BRIDGE_HTTP_RATE_LIMIT` | `120` | Requests per minute and client, 1 to 1,000,000 |
 | `EXERIS_AI_BRIDGE_HTTP_MAX_BODY_BYTES` | `524288` | Largest request body, 1024 to 4,194,304 |
-| `EXERIS_AI_BRIDGE_HTTP_MAX_CONCURRENT` | `64` | Requests served at once, 1 to 1024; one client gets at most a quarter |
+| `EXERIS_AI_BRIDGE_HTTP_MAX_CONCURRENT` | `64` | JSON-RPC requests served at once, 1 to 1024; one client gets at most a quarter |
 
 **What it serves.** The configuration of the HTTP server is built without looking at the environment
 or the working directory, so no other variable on this page has any effect on it. `docs-*` answers
@@ -108,14 +108,17 @@ the revisions up to 2025-11-25, which are the ones stdio serves. Absent content 
 former and `-32002` on the latter, as each revision defines. `resources.subscribe` is not advertised and `resources/subscribe` is
 an unknown method: there is no session to notify, and the content cannot change while the server runs.
 
-**Limits.** A client is the address of its connection, or its /64 network for IPv6. With
+**Limits.** A client is the address of its connection, or its /64 network for IPv6; a host that
+holds a larger IPv6 block counts as one client per /64 of it. With
 `EXERIS_AI_BRIDGE_HTTP_TRUST_PROXY` it is the last entry of `X-Forwarded-For`, the one the proxy
 added; earlier entries are what the client claims and are ignored. Leave the setting off when the
 port can be reached without the proxy, and note that behind a proxy with it off, all clients share one
 allowance. A client over its rate gets 429 with `Retry-After`; a JSON-RPC batch counts as many
-requests as it holds. The table of clients holds at most 10,000 entries, and the server at most 1024
-connections. A body over the cap gets 413, and more requests at once than allowed get 503, or 429
-when it is one client's share that is used up. Headers must arrive within 10 seconds, the whole
+requests as it holds, both in the rate and among the requests served at once, so a batch larger than
+one client's share gets 400. The table of clients holds at most 10,000 entries. The server holds at
+most 1024 connections, 128 of them from one client unless a proxy is trusted. A body over the cap
+gets 413 and its connection is cut a second later if it is still sending. More requests at once than
+allowed get 503, or 429 when it is one client's share that is used up. Headers must arrive within 10 seconds, the whole
 request within 30, and the response must be complete within 60 seconds of the headers.
 
 **Host and Origin.** A request whose `Host`, or whose `Origin` when it has one, is not an allowed host
