@@ -51,7 +51,7 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.ref }}
 
-      # The engines floor (20) is covered by the build and p2-smoke jobs.
+      # The engines floor (22.12) is covered by the p2-smoke job of the build workflow.
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
