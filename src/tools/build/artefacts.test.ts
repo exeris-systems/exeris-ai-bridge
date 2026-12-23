@@ -91,7 +91,7 @@ test("an unambiguous path carries its row's generator, scope and cardinality", (
     assert.deepEqual(ids(explained), [id], path);
   }
   assert.match(main(`${PKG}/event/StationEventPublisher.java`).driver, /DomainEvent/);
-  assert.equal(main(`${PKG}/handler/StationHandler.java`).cardinality, "one");
+  assert.equal(main(`${PKG}/handler/StationHandler.java`).cardinality, "zero-or-one");
 });
 
 test("the list route's query and page records are explained, not unrecognised", () => {
