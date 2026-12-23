@@ -82,14 +82,14 @@ as the tools.
 | `exeris://docs/template/{ADR\|RFC\|RESEARCH}` | A decision-doc template |
 | `exeris://sdk/brief-schema` | The JSON Schema of a discovery brief (ADR-106), `application/schema+json`; static, served from the bundled data with no project or ecosystem root, and listed only when the bundle carries it |
 
-`exeris://docs/adr-index` can be subscribed to (`resources/subscribe`): from an `exeris-docs`
+Over stdio, `exeris://docs/adr-index` can be subscribed to (`resources/subscribe`): from an `exeris-docs`
 checkout the server sends `notifications/resources/updated` once per burst of changes to the file,
 including a replacement by rename; from the bundled snapshot the content cannot change, so the
 subscription is accepted and never fires. Any other URI, `exeris://sdk/brief-schema` included, is rejected as invalid params.
 
 A URI outside this set, or an ADR number that is not three digits, is rejected as invalid params. An
 ADR that is not in the registry or has no servable content answers with the MCP resource-not-found
-error (`-32002`); docs being unavailable answers with an internal error whose data is the
+error (`-32002`; `-32602` on protocol revision 2026-07-28, which HTTP also serves); docs being unavailable answers with an internal error whose data is the
 `family_unavailable` reason and remedy.
 
 ## Prompts
@@ -118,10 +118,23 @@ letters, digits and hyphens).
 An unknown prompt, an unknown argument, a missing required argument or one over its bound is
 rejected as invalid params.
 
+## Serving over HTTP
+
+`EXERIS_AI_BRIDGE_TRANSPORT=http` serves MCP over Streamable HTTP at `http://127.0.0.1:8080/mcp`
+instead of stdio. It is for hosting the public part of the bridge, not for working on a project:
+`docs-*`, `sdk-*` and `bridge-*` answer from the data bundled in the package, and `build-*`,
+`caps-*`, `kernel-*` and `lsp-*` always answer `family_unavailable`, whatever the server's
+environment holds. The tools listed are the same.
+
+Requests are unauthenticated and stateless, limited per client, and accepted only for the host names
+in `EXERIS_AI_BRIDGE_HTTP_ALLOWED_HOSTS`. Resource subscriptions are not offered. `GET /healthz`
+answers `ok` for a container's liveness probe. The server speaks plain HTTP; put TLS in front of it.
+Every setting is in the [configuration reference](docs/configuration.md#http-transport).
+
 ## Configuration
 
-Nothing needs setting for an application. Every variable is optional, and none can stop the server
-from booting.
+Nothing needs setting for an application. Every variable in this table is optional, and none can stop
+the server from booting.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
