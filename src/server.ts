@@ -1,11 +1,10 @@
 #!/usr/bin/env node
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
 import { loadConfig, type BridgeConfig } from "./config/env.js";
 import { buildInstructions } from "./instructions.js";
 import { loadBundle, isSdkAvailable, type BundleState } from "./data/bundle.js";
 import { BridgeServer } from "./protocol/server.js";
-import { withoutEnd } from "./protocol/stdio.js";
+import { DrainingStdioTransport } from "./protocol/stdio.js";
 import { registerPrompts } from "./prompts/index.js";
 import { registerResources } from "./resources/index.js";
 import { registerBridgeTools } from "./tools/bridge/index.js";
@@ -81,13 +80,14 @@ async function main(): Promise<void> {
 
   registerPrompts(server, config, bundle);
 
-  const input = withoutEnd(process.stdin);
+  // A child process still running would keep this one alive after the client left.
   const previousOnClose = server.onclose;
   server.onclose = () => {
-    input.release();
+    lsp?.dispose();
+    kernel?.dispose();
     previousOnClose?.();
   };
-  await server.connect(new StdioServerTransport(input.stream));
+  await server.connect(new DrainingStdioTransport());
 }
 
 /**
