@@ -159,7 +159,7 @@ src/
     rate-limit.ts            the per-client rate limit, in a bounded table
   protocol/
     server.ts                the SDK server with this bridge's error codes on the wire
-    stdio.ts                 stdin that outlives the end of the client's input
+    stdio.ts                 the stdio transport: closes once the input ended and every request is answered
   fs/sandbox.ts              path-sandbox guard — reads resolve under a pinned root
   fs/watch.ts                bounded, root-confined directory watcher with glob matching — the LSP
                              workspace and the docs registry index subscription share it
