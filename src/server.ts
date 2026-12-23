@@ -81,7 +81,13 @@ async function main(): Promise<void> {
 
   registerPrompts(server, config, bundle);
 
-  await server.connect(new StdioServerTransport(withoutEnd(process.stdin)));
+  const input = withoutEnd(process.stdin);
+  const previousOnClose = server.onclose;
+  server.onclose = () => {
+    input.release();
+    previousOnClose?.();
+  };
+  await server.connect(new StdioServerTransport(input.stream));
 }
 
 /**
