@@ -1,9 +1,10 @@
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
-import type { Resource } from "@modelcontextprotocol/sdk/types.js";
+import { ProtocolErrorCode } from "@modelcontextprotocol/server";
+import type { Resource } from "@modelcontextprotocol/server";
 
 import type { BundleState } from "../data/bundle.js";
 import { hasBriefSchema, loadBriefSchema } from "../data/brief-schema.js";
 import type { ResourceContents } from "./docs.js";
+import { BridgeProtocolError } from "../protocol/server.js";
 
 // The exeris://sdk/* resources: static SDK reference data served from the
 // bundle. They need no project and no ecosystem root, and they are never
@@ -45,8 +46,8 @@ export function listSdkResources(bundle: BundleState): readonly Resource[] {
 export function readBriefSchemaResource(bundle: BundleState, bundleRoot?: string): ResourceContents[] {
   const schema = loadBriefSchema(bundle, bundleRoot);
   if (schema.state === "unavailable") {
-    throw new McpError(
-      ErrorCode.InternalError,
+    throw new BridgeProtocolError(
+      ProtocolErrorCode.InternalError,
       `The brief schema is not available in this environment. ${schema.reason} ${schema.remedy}`,
       { error: "family_unavailable", family: "sdk", reason: schema.reason, remedy: schema.remedy },
     );

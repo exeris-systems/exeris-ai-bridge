@@ -12,7 +12,7 @@ import {
   type OutputRoot,
 } from "../../data/generator-catalogue.js";
 import { resolveInside, SandboxEscapeError } from "../../fs/sandbox.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { RegisteredTool } from "../types.js";
 import { guard } from "../unavailable.js";
 import { getStarterTool } from "./starter.js";

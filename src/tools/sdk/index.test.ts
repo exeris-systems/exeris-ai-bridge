@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { BundleState } from "../../data/bundle.js";
 import { registerSdkTools, resolveSdkHandle } from "./index.js";
 import { computeVersionSkew, detectProjectSdkVersion, resolveProjectSdkVersion } from "./skew.js";

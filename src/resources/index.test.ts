@@ -4,10 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { Client, InMemoryTransport, ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/client";
 
 import type { BridgeConfig } from "../config/env.js";
 import type { BundleState } from "../data/bundle.js";
@@ -15,7 +12,7 @@ import { writeDocsEcosystemFixture } from "../data/__tests__/docs-ecosystem.js";
 import { buildDocsSnapshot, directoryReader } from "../data/docs-snapshot-build.js";
 import { loadDocsSnapshot } from "../data/docs-snapshot.js";
 import { registerResources } from "./index.js";
-import { RESOURCE_NOT_FOUND } from "./docs.js";
+import { BridgeServer, RESOURCE_NOT_FOUND } from "../protocol/server.js";
 
 const ABSENT_BUNDLE: BundleState = { state: "unavailable", reason: "not under test", remedy: "not under test" };
 
@@ -38,6 +35,9 @@ let checkout: BridgeConfig;
 let snapshot: BridgeConfig;
 let unavailable: BridgeConfig;
 const open: Client[] = [];
+// Error codes as they arrive on the wire: the client class reports a
+// "resource not found" answer as invalid params.
+const wireCodes: number[] = [];
 
 beforeEach(async () => {
   work = realpathSync(mkdtempSync(join(tmpdir(), "exeris-resources-")));
@@ -73,11 +73,16 @@ afterEach(async () => {
 
 /** A client connected to the real resource handlers over an in-memory transport. */
 async function connect(config: BridgeConfig): Promise<Client> {
-  const server = new Server({ name: "test", version: "0" }, { capabilities: { resources: { subscribe: true } } });
+  const server = new BridgeServer({ name: "test", version: "0" }, { capabilities: { resources: { subscribe: true } } });
   registerResources(server, config, ABSENT_BUNDLE);
   const client = new Client({ name: "test-client", version: "0" });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+  const receive = clientSide.onmessage;
+  clientSide.onmessage = (message, extra) => {
+    if ("error" in message) wireCodes.push(message.error.code);
+    receive?.(message, extra);
+  };
   open.push(client);
   return client;
 }
@@ -92,11 +97,11 @@ async function readText(client: Client, uri: string): Promise<string> {
   return content.text;
 }
 
-async function rejection(promise: Promise<unknown>): Promise<McpError> {
+async function rejection(promise: Promise<unknown>): Promise<ProtocolError> {
   try {
     await promise;
   } catch (err) {
-    assert.ok(err instanceof McpError, `expected an McpError, got ${String(err)}`);
+    assert.ok(err instanceof ProtocolError, `expected a ProtocolError, got ${String(err)}`);
     return err;
   }
   throw new Error("expected the request to be rejected");
@@ -133,19 +138,19 @@ for (const [mode, pick] of [
 
   test(`${mode}: an ADR number absent from the registry is resource-not-found`, async () => {
     const err = await rejection(connect(pick()).then((c) => c.readResource({ uri: "exeris://docs/adr/999" })));
-    assert.equal(err.code, RESOURCE_NOT_FOUND);
-    assert.match(err.message, /ADR-999 is not in the registry/);
+    assert.equal(wireCodes.at(-1), RESOURCE_NOT_FOUND);
+    assert.match(err.message, /^MCP error -32002: .*ADR-999 is not in the registry/);
   });
 
   test(`${mode}: a reserved ADR with no content is resource-not-found`, async () => {
     const err = await rejection(connect(pick()).then((c) => c.readResource({ uri: "exeris://docs/adr/031" })));
-    assert.equal(err.code, RESOURCE_NOT_FOUND);
+    assert.equal(wireCodes.at(-1), RESOURCE_NOT_FOUND);
     assert.match(err.message, /not yet authored/);
   });
 
   test(`${mode}: an ADR linked outside the ecosystem is not served`, async () => {
     const err = await rejection(connect(pick()).then((c) => c.readResource({ uri: "exeris://docs/adr/040" })));
-    assert.equal(err.code, RESOURCE_NOT_FOUND);
+    assert.equal(wireCodes.at(-1), RESOURCE_NOT_FOUND);
     assert.match(err.message, /linked outside the Exeris ecosystem/);
   });
 }
@@ -154,16 +159,17 @@ test("snapshot: an ADR from an unlicensed repository names the owning repo and i
   const err = await rejection(
     connect(snapshot).then((c) => c.readResource({ uri: "exeris://docs/adr/007" })),
   );
-  assert.equal(err.code, RESOURCE_NOT_FOUND);
+  assert.equal(wireCodes.at(-1), RESOURCE_NOT_FOUND);
   assert.match(err.message, /exeris-kernel/);
   assert.match(err.message, /https:\/\/github\.com\/exeris-systems\/exeris-kernel\//);
 });
 
 test("snapshot: enterprise-tier and enterprise-private ADRs are never served and never leak their content", async () => {
   const client = await connect(snapshot);
+  wireCodes.length = 0;
   for (const n of ["016", "018"]) {
     const err = await rejection(client.readResource({ uri: `exeris://docs/adr/${n}` }));
-    assert.equal(err.code, RESOURCE_NOT_FOUND);
+    assert.equal(wireCodes.at(-1), RESOURCE_NOT_FOUND);
     assert.doesNotMatch(err.message, /# ADR-01[68]/);
   }
 });
@@ -172,6 +178,14 @@ test("a failure message carries no absolute path", async () => {
   const client = await connect(snapshot);
   const err = await rejection(client.readResource({ uri: "exeris://docs/adr/020" }));
   assert.equal(err.message.includes(work), false);
+});
+
+test("a not-found code is restored only on the response that asked for it", async () => {
+  const client = await connect(checkout);
+  wireCodes.length = 0;
+  await rejection(client.readResource({ uri: "exeris://docs/adr/999" }));
+  await rejection(client.readResource({ uri: "exeris://docs/nope" }));
+  assert.deepEqual(wireCodes, [RESOURCE_NOT_FOUND, ProtocolErrorCode.InvalidParams]);
 });
 
 test("malformed or unknown URIs are invalid params", async () => {
@@ -197,7 +211,7 @@ test("malformed or unknown URIs are invalid params", async () => {
     "not a uri",
   ]) {
     const err = await rejection(client.readResource({ uri }));
-    assert.equal(err.code, ErrorCode.InvalidParams, `${uri} should be invalid params, got ${err.code}`);
+    assert.equal(err.code, ProtocolErrorCode.InvalidParams, `${uri} should be invalid params, got ${err.code}`);
   }
 });
 
@@ -229,7 +243,7 @@ test("lists are identical in checkout, snapshot and unavailable docs", async () 
 test("unavailable docs: read reports it with the reason and remedy; a malformed URI is still invalid params", async () => {
   const client = await connect(unavailable);
   const err = await rejection(client.readResource({ uri: "exeris://docs/adr-index" }));
-  assert.equal(err.code, ErrorCode.InternalError);
+  assert.equal(err.code, ProtocolErrorCode.InternalError);
   assert.match(err.message, /not available/);
   assert.deepEqual(err.data, {
     error: "family_unavailable",
@@ -239,10 +253,10 @@ test("unavailable docs: read reports it with the reason and remedy; a malformed 
   });
 
   const bad = await rejection(client.readResource({ uri: "exeris://docs/nope" }));
-  assert.equal(bad.code, ErrorCode.InvalidParams);
+  assert.equal(bad.code, ProtocolErrorCode.InvalidParams);
 });
 
 test("the drift-patterns policy is embedded in a prompt only and is not readable as a resource", async () => {
   const err = await rejection(connect(checkout).then((c) => c.readResource({ uri: "exeris://docs/policy/drift-patterns" })));
-  assert.equal(err.code, ErrorCode.InvalidParams);
+  assert.equal(err.code, ProtocolErrorCode.InvalidParams);
 });

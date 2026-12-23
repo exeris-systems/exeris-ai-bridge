@@ -1,4 +1,4 @@
-import type { GetPromptResult, Prompt } from "@modelcontextprotocol/sdk/types.js";
+import type { GetPromptResult, Prompt } from "@modelcontextprotocol/server";
 
 import type { BridgeConfig } from "../config/env.js";
 import type { BundleState } from "../data/bundle.js";

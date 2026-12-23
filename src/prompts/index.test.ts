@@ -6,10 +6,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { ErrorCode, McpError, type GetPromptResult } from "@modelcontextprotocol/sdk/types.js";
+import { Client, InMemoryTransport, ProtocolError, ProtocolErrorCode, type GetPromptResult } from "@modelcontextprotocol/client";
+import { Server } from "@modelcontextprotocol/server";
 
 import type { BridgeConfig } from "../config/env.js";
 import type { BundleState } from "../data/bundle.js";
@@ -154,11 +152,11 @@ async function connect(config: BridgeConfig, sdk: BundleState = bundle): Promise
   return client;
 }
 
-async function rejection(promise: Promise<unknown>): Promise<McpError> {
+async function rejection(promise: Promise<unknown>): Promise<ProtocolError> {
   try {
     await promise;
   } catch (err) {
-    assert.ok(err instanceof McpError, `expected an McpError, got ${String(err)}`);
+    assert.ok(err instanceof ProtocolError, `expected a ProtocolError, got ${String(err)}`);
     return err;
   }
   throw new Error("expected the request to be rejected");
@@ -353,45 +351,45 @@ test("a missing or blank required argument is invalid params", async () => {
   const client = await connect(checkout);
   for (const name of Object.keys(REQUIRED)) {
     const missing = await rejection(client.getPrompt({ name }));
-    assert.equal(missing.code, ErrorCode.InvalidParams, name);
+    assert.equal(missing.code, ProtocolErrorCode.InvalidParams, name);
     assert.match(missing.message, /requires/);
   }
   const blank = await rejection(client.getPrompt({ name: "route-this-task", arguments: { task: "   " } }));
-  assert.equal(blank.code, ErrorCode.InvalidParams);
+  assert.equal(blank.code, ProtocolErrorCode.InvalidParams);
 });
 
 test("an unknown prompt or an unknown argument is invalid params", async () => {
   const client = await connect(checkout);
   const unknown = await rejection(client.getPrompt({ name: "no-such-prompt" }));
-  assert.equal(unknown.code, ErrorCode.InvalidParams);
+  assert.equal(unknown.code, ProtocolErrorCode.InvalidParams);
   assert.match(unknown.message, /Unknown prompt/);
   const stray = await rejection(client.getPrompt({ name: "explain-my-build", arguments: { extra: "x" } }));
-  assert.equal(stray.code, ErrorCode.InvalidParams);
+  assert.equal(stray.code, ProtocolErrorCode.InvalidParams);
 });
 
 test("an argument over its bound is invalid params, and one at the bound renders", async () => {
   const client = await connect(checkout);
   const long = await rejection(client.getPrompt({ name: "draft-adr", arguments: { title: "x".repeat(257) } }));
-  assert.equal(long.code, ErrorCode.InvalidParams);
+  assert.equal(long.code, ProtocolErrorCode.InvalidParams);
   await client.getPrompt({ name: "draft-adr", arguments: { title: "x".repeat(256) } });
 
   const bigDiff = await rejection(
     client.getPrompt({ name: "review-three-tier-violations", arguments: { diff: "x".repeat(65_537) } }),
   );
-  assert.equal(bigDiff.code, ErrorCode.InvalidParams);
+  assert.equal(bigDiff.code, ProtocolErrorCode.InvalidParams);
   await client.getPrompt({ name: "review-three-tier-violations", arguments: { diff: "x".repeat(65_536) } });
 
   const bigOutput = await rejection(
     client.getPrompt({ name: "diagnose-build-failure", arguments: { output: "x".repeat(64_001) } }),
   );
-  assert.equal(bigOutput.code, ErrorCode.InvalidParams);
+  assert.equal(bigOutput.code, ProtocolErrorCode.InvalidParams);
 });
 
 test("author-domain accepts only a slug as the area", async () => {
   const client = await connect(checkout);
   for (const area of ["../../etc", "a`b", "``` x", "A/B", "Billing", "-lead", "a b", "x".repeat(65)]) {
     const err = await rejection(client.getPrompt({ name: "author-domain", arguments: { entity: "Order", area } }));
-    assert.equal(err.code, ErrorCode.InvalidParams, area);
+    assert.equal(err.code, ProtocolErrorCode.InvalidParams, area);
   }
   const ok = flatten(await client.getPrompt({ name: "author-domain", arguments: { entity: "Order", area: "billing-2" } }));
   assert.match(ok, /`docs\/briefs\/billing-2\.brief\.yaml`/);
@@ -464,7 +462,7 @@ test("discover-requirements accepts only a slug as the area", async () => {
   const client = await connect(checkout);
   for (const area of ["../../etc", "a`b", "A/B", "-lead", "a b", "x".repeat(65), "   "]) {
     const err = await rejection(client.getPrompt({ name: "discover-requirements", arguments: { area } }));
-    assert.equal(err.code, ErrorCode.InvalidParams, area);
+    assert.equal(err.code, ProtocolErrorCode.InvalidParams, area);
   }
 });
 

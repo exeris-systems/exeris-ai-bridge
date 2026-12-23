@@ -7,7 +7,7 @@ import {
   KernelRequestError,
   KernelTransportError,
 } from "../../transport/kernel-adapter.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import { registerKernelTools } from "./index.js";
 
 const CONFIG: BridgeConfig = {

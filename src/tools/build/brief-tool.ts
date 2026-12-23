@@ -1,6 +1,6 @@
 import { closeSync, fstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 
 import type { ProjectConfig, Unavailable } from "../../config/env.js";
 import { findArtifactJar, resolveLocalRepository } from "../../config/maven.js";

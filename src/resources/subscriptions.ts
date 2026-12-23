@@ -1,8 +1,9 @@
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { ProtocolErrorCode } from "@modelcontextprotocol/server";
 
 import type { DocsConfig, Unavailable } from "../config/env.js";
 import { describeFsError, watchRoot, type WatchHandle, type WatchOptions } from "../fs/watch.js";
 import { ADR_INDEX_FILENAME } from "../tools/docs/content.js";
+import { BridgeProtocolError } from "../protocol/server.js";
 
 // Subscriptions to exeris://docs/adr-index.
 //
@@ -105,8 +106,8 @@ export function createAdrIndexSubscriptions(
   return {
     async subscribe(uri) {
       if (uri !== ADR_INDEX_URI) {
-        throw new McpError(
-          ErrorCode.InvalidParams,
+        throw new BridgeProtocolError(
+          ProtocolErrorCode.InvalidParams,
           `Only ${ADR_INDEX_URI} can be subscribed to; the given URI is not subscribable.`,
         );
       }

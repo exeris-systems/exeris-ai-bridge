@@ -1,4 +1,4 @@
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 
 import type { ProjectConfig, Unavailable } from "../../config/env.js";
 import { isSdkAvailable, readBundleEntry, type AvailableBundle, type BundleState } from "../../data/bundle.js";

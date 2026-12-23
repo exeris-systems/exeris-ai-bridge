@@ -1,14 +1,10 @@
 #!/usr/bin/env node
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 
 import { loadConfig, type BridgeConfig } from "./config/env.js";
 import { buildInstructions } from "./instructions.js";
 import { loadBundle, isSdkAvailable, type BundleState } from "./data/bundle.js";
+import { BridgeServer } from "./protocol/server.js";
+import { DrainingStdioTransport } from "./protocol/stdio.js";
 import { registerPrompts } from "./prompts/index.js";
 import { registerResources } from "./resources/index.js";
 import { registerBridgeTools } from "./tools/bridge/index.js";
@@ -47,7 +43,7 @@ async function main(): Promise<void> {
   const lsp = config.lsp.state === "available" ? new LspClient(config.lsp) : undefined;
   const kernel = config.kernel.state === "available" ? new KernelAdapter(config.kernel) : undefined;
 
-  const server = new Server(
+  const server = new BridgeServer(
     { name: SERVER_NAME, version: getServerVersion() },
     {
       capabilities: { tools: {}, resources: { subscribe: true }, prompts: {} },
@@ -70,11 +66,11 @@ async function main(): Promise<void> {
     tools.set(tool.definition.name, tool);
   }
 
-  server.setRequestHandler(ListToolsRequestSchema, () => ({
+  server.setRequestHandler("tools/list", () => ({
     tools: [...tools.values()].map((t) => t.definition),
   }));
 
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.setRequestHandler("tools/call", async (request) => {
     const tool = tools.get(request.params.name);
     if (!tool) {
       throw new Error(`Unknown tool: ${request.params.name}`);
@@ -84,7 +80,14 @@ async function main(): Promise<void> {
 
   registerPrompts(server, config, bundle);
 
-  await server.connect(new StdioServerTransport());
+  // A child process still running would keep this one alive after the client left.
+  const previousOnClose = server.onclose;
+  server.onclose = () => {
+    lsp?.dispose();
+    kernel?.dispose();
+    previousOnClose?.();
+  };
+  await server.connect(new DrainingStdioTransport());
 }
 
 /**

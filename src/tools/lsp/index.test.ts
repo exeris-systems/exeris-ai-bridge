@@ -9,7 +9,7 @@ import {
   LspClient,
   LspCloseReason,
 } from "../../transport/lsp-client.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import { registerLspTools } from "./index.js";
 
 const LSP_SPEC: LspConfig = {

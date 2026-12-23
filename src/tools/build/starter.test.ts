@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 
 import { fixtureAppStarter, writeAppStarterBundle } from "../../data/__tests__/app-starter-fixture.js";
 import { loadAppStarter } from "../../data/app-starter.js";

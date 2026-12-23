@@ -1,4 +1,4 @@
-import type { PromptMessage } from "@modelcontextprotocol/sdk/types.js";
+import type { PromptMessage } from "@modelcontextprotocol/server";
 
 import { fenced, NEEDS_LOCAL_SERVER, text } from "./context.js";
 import { SHORT_ARG_MAX, SLUG_MAX, SLUG_PATTERN, type PromptDefinition } from "./types.js";
