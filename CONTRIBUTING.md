@@ -41,7 +41,7 @@ agent-SDK adapters, later protocols) live here when they share that responsibili
 
 ## Stack
 
-- **Node 22.12+**, TypeScript 5.6+, ES2023 target.
+- **Node 22.12+**, TypeScript 6, ES2023 target.
 - [`@modelcontextprotocol/sdk`](https://www.npmjs.com/package/@modelcontextprotocol/sdk) for the MCP server runtime.
 - Stdio transport for local agent integration; a Streamable HTTP transport for a hosted endpoint serving the public families (`docs-*`, `sdk-*`, `bridge-*`) is planned for 0.10.0.
 

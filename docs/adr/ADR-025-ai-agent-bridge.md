@@ -419,7 +419,7 @@ Two statements of fact in earlier amendments no longer match what ships. The 202
 
 ## Node 22.12 Is the Minimum Runtime (2026-12-23 amendment)
 
-The obligations above name "Node 20+" as the implementation stack. Node 20 is past its end of life, and `@exeris/codegen-ts` 0.12.0, which `build-preview_generation` runs under the bridge's own Node binary, requires Node 22.12 or newer. A bridge on Node 20 is an unsupported runtime that cannot launch that generator.
+The obligations above name "Node 20+" as the implementation stack. Node 20 is past its end of life, and `@exeris/codegen-ts` 0.12.0, which `build-preview_generation` runs under the bridge's own Node binary, requires Node 22.12 or newer. A bridge on Node 20 is on an unsupported runtime, and runs that generator outside the range it declares.
 
 ### The Decision
 
