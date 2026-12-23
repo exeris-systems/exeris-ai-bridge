@@ -457,7 +457,7 @@ function collectGeneratorCatalogue(
   const version = options.toolingVersion;
   const jar = findJar(repo, "exeris-codegen-java", version, {
     allowSnapshots: Boolean(version || options.allowSnapshots),
-    minVersion: "0.11.0",
+    minVersion: "0.12.0",
   });
   if (!jar) {
     if (options.strict) {
@@ -499,7 +499,7 @@ function collectAppStarter(
 ): SourceEntry | null {
   const { repo, warnFn, failFn } = options;
   const version = options.toolingVersion;
-  const pomOptions = { allowSnapshots: Boolean(version || options.allowSnapshots), minVersion: "0.11.0" };
+  const pomOptions = { allowSnapshots: Boolean(version || options.allowSnapshots), minVersion: "0.12.0" };
   const bom = findArtifactPom(repo, APP_BOM_ARTIFACT, version, pomOptions);
   if (!bom) {
     if (options.strict) {
