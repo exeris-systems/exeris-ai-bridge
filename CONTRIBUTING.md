@@ -182,8 +182,9 @@ src/
     build/index.ts           registers the eight build-* tools; build-list_domains,
                              build-get_domain_metadata, build-get_detach_state and
                              build-explain_diagnostic read the annotation processor's own output
-                             in target/classes/exeris-metadata and the codegen output tree in
-                             src/main/generated/java
+                             in target/classes/exeris-metadata and the codegen output trees in
+                             src/main/generated/java, src/test/generated/java and
+                             src/test/generated-it/java
     build/brief-tool.ts      build-validate_brief — docs/briefs/<area>.brief.yaml against the brief schema
                              (the pinned SDK jar's, else the bundled one); brief.ts parses YAML and
                              restates the readiness gate, brief-source.ts reads the emitted metadata
@@ -271,7 +272,7 @@ docs/
 
 ## Releasing
 
-A `v*` tag runs [`release.yml`](.github/workflows/release.yml). Its `package` job is a dry run on every tag, and the whole run for a manual dispatch against an existing tag: it checks the tag against `package.json` and `server.json`, fetches the vendored artefacts with Maven, runs the tests and `smoke:p2`, packs the tarball (prepack vendors, strictly, the SDK reference data, the generator catalogue, the application starter and the docs registry snapshot), builds the `.mcpb` bundle from that tarball, and keeps all three with a `SHA256SUMS` as a workflow artifact. The fetched artefacts are the two `exeris-sdk` jars (`exeris-sdk-annotations`, `exeris-sdk-source-model`), the `exeris-codegen-java` jar and the `exeris-app-bom`, `exeris-app-parent` and `exeris-app-starter` POMs. The job needs two repository variables: `EXERIS_SDK_VERSION` — the released `exeris-sdk` version the annotation catalog, AST schema and brief schema are vendored from (`0.13.3`) — and `EXERIS_TOOLING_VERSION` — the released `exeris-tooling` version the generator catalogue is vendored from, out of `eu.exeris:exeris-codegen-java`, and the application starter from the three POMs (`0.11.0`). Everything is fetched from Maven Central; the secret `PACKAGES_READ_TOKEN` is consulted only for the two SDK jars, and only when set, for a release not yet on Central. The jobs that publish additionally need `RELEASE_PUBLISH`, below.
+A `v*` tag runs [`release.yml`](.github/workflows/release.yml). Its `package` job is a dry run on every tag, and the whole run for a manual dispatch against an existing tag: it checks the tag against `package.json` and `server.json`, fetches the vendored artefacts with Maven, runs the tests and `smoke:p2`, packs the tarball (prepack vendors, strictly, the SDK reference data, the generator catalogue, the application starter and the docs registry snapshot), builds the `.mcpb` bundle from that tarball, and keeps all three with a `SHA256SUMS` as a workflow artifact. The fetched artefacts are the two `exeris-sdk` jars (`exeris-sdk-annotations`, `exeris-sdk-source-model`), the `exeris-codegen-java` jar and the `exeris-app-bom`, `exeris-app-parent` and `exeris-app-starter` POMs. The job needs two repository variables: `EXERIS_SDK_VERSION` — the released `exeris-sdk` version the annotation catalog, AST schema and brief schema are vendored from (`0.13.3`) — and `EXERIS_TOOLING_VERSION` — the released `exeris-tooling` version the generator catalogue is vendored from, out of `eu.exeris:exeris-codegen-java`, and the application starter from the three POMs (`0.12.0`). Everything is fetched from Maven Central; the secret `PACKAGES_READ_TOKEN` is consulted only for the two SDK jars, and only when set, for a release not yet on Central. The jobs that publish additionally need `RELEASE_PUBLISH`, below.
 
 Publishing runs only for a pushed tag when the repository variable `RELEASE_PUBLISH` is `true`, in two jobs.
 

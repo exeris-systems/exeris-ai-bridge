@@ -1,5 +1,6 @@
 // Decoding of the codegen output tree the user's own project carries —
-// `src/main/generated/java` (L1) and its test-side twin.
+// `src/main/generated/java` (L1), the generated tests and the generated
+// integration tests.
 //
 // THE DECISION IN THIS FILE: this reads what the pipeline emitted; it does not
 // predict what the pipeline would emit.
@@ -24,7 +25,7 @@
 // generator added, renamed or reshaped upstream reaches the answer by
 // re-vendoring, not by an edit here.
 
-import type { GeneratorCatalogue, GeneratorRow } from "../../data/generator-catalogue.js";
+import type { GeneratorCatalogue, GeneratorRow, OutputRoot } from "../../data/generator-catalogue.js";
 
 /** Root of the L1 tree, relative to the project root (`exeris.outputDir`). */
 export const GENERATED_ROOT = "src/main/generated/java";
@@ -36,6 +37,21 @@ export const GENERATED_ROOT = "src/main/generated/java";
  */
 export const TEST_GENERATED_ROOT = "src/test/generated/java";
 
+/**
+ * The third output root, where the generated integration tests go (ADR-058
+ * Amendment 1; `exeris.integrationTestOutputDir`). It is written only when
+ * integration-test generation is on (`exeris.integrationTests`), so most
+ * projects have no such tree.
+ */
+export const INTEGRATION_TEST_GENERATED_ROOT = "src/test/generated-it/java";
+
+/** Every generated tree, with the catalogue `outputRoot` that describes it. */
+export const GENERATED_TREES: readonly { readonly root: string; readonly outputRoot: OutputRoot }[] = [
+  { root: GENERATED_ROOT, outputRoot: "main" },
+  { root: TEST_GENERATED_ROOT, outputRoot: "test" },
+  { root: INTEGRATION_TEST_GENERATED_ROOT, outputRoot: "integration-test" },
+];
+
 /** Where `exeris:detach` promotes L1 files to (`exeris.targetDir`). */
 export const OWNED_ROOT = "src/main/java";
 
@@ -44,9 +60,6 @@ export const MANIFEST_NAME = ".exeris-codegen-manifest";
 
 /** `DetachMojo.ignoreEntry` default — the line detach strips once the tree is owned. */
 export const GITIGNORE_ENTRY = "src/main/generated";
-
-/** Which output tree a manifest sits in; the catalogue's `outputRoot`. */
-export type OutputRoot = "main" | "test";
 
 export interface ArtefactCandidate {
   readonly id: string;
