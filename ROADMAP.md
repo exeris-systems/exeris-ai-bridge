@@ -245,8 +245,8 @@ The mechanism: the agent sends a `MutationOp`, the platform applies it **in-memo
 - [x] **Hosted families are `docs:*` + `sdk:*` + `bridge:*`** — the project-bound and process-spawning families are unavailable on the HTTP transport by construction: no project root, no ecosystem root, no launch spec, so they report the structured `family_unavailable` error the zero-checkout mode already produces. `tools/list` stays invariant, as it does locally. `docs:*` answers from the 0.9.0 registry snapshot, so this item depends on it
 - [x] **Public and unauthenticated, rate-limited** — the hosted families read only public content, so the public endpoint carries no auth; a per-client rate limit and request-size cap bound its cost. MCP makes authorization optional, and this deployment has nothing to protect that is not already public
 - [ ] **OAuth 2.1 resource server, when a private deployment is needed** — Protected Resource Metadata plus audience-bound token validation, per the MCP authorization spec, for a deployment that serves anything non-public. Not scheduled until one is asked for; the public endpoint does not need it
-- [ ] **Dockerfile** — multi-stage build, distroless final image, non-root user, `~50MB`
-- [ ] **Deployment example** — one container behind TLS termination, documented as the reference hosting shape. Kubernetes manifests and multi-tenancy (one instance fronting several kernel adapters) are out of scope: the hosted surface spawns nothing, so there is no per-tenant child to route to
+- [x] **Dockerfile** — multi-stage build from the packed npm tarball, distroless Node 24 final image, non-root user. On linux/amd64 about 61MB compressed and 180MB unpacked, of which the distroless Node base is 56MB and 155MB
+- [x] **Deployment example** — one container behind TLS termination (`deploy/compose.yaml`), documented as the reference hosting shape; no public endpoint is running. Kubernetes manifests and multi-tenancy (one instance fronting several kernel adapters) are out of scope: the hosted surface spawns nothing, so there is no per-tenant child to route to
 
 ### Discovery: the area is found, not named up front
 

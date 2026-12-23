@@ -113,6 +113,51 @@ A contributor working on the ecosystem itself chooses contributor mode explicitl
 reference data until `npm run vendor:data` runs; `bridge-version` says which state it is in. See the
 [configuration reference](docs/configuration.md) for every variable.
 
+## Container image and deployment
+
+The [`Dockerfile`](Dockerfile) builds the HTTP transport on a distroless Node 24 base, running as
+user 65532. It takes the packed npm tarball, not the source tree, so the image carries the files the
+package publishes, the vendored `data/` included. Pack first:
+
+```sh
+npm ci
+rm -rf out && mkdir out                  # exactly one tarball may be in out/
+npm pack --pack-destination out          # prepack vendors data/, as for a release
+docker build -t exeris-ai-bridge .
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --memory 256m -p 127.0.0.1:8080:8080 exeris-ai-bridge
+```
+
+`npm pack` here needs what a release needs (see [Releasing](#releasing)): the `exeris-sdk` jars,
+the `exeris-codegen-java` jar and the application POMs in the local Maven repository, and GitHub
+reachable for the docs registry snapshot. The snapshot is fixed when the tarball is packed; a
+running image never updates it.
+
+The build context is limited by [`.dockerignore`](.dockerignore) to the tarball and
+`package-lock.json`, which pins the production dependencies. The container needs no writable
+filesystem. Its `HEALTHCHECK` asks `/healthz` on `127.0.0.1`, so leave
+`EXERIS_AI_BRIDGE_HTTP_HOST` at `0.0.0.0`, or at an address loopback reaches. The base images are
+pinned by digest, so a base image fix arrives only when the digest is bumped.
+
+On linux/amd64 the image is about 61 MB compressed and 180 MB unpacked, of which the distroless
+Node base is 56 MB and 155 MB.
+
+[`deploy/compose.yaml`](deploy/compose.yaml) is the reference hosting shape: the bridge on an
+internal network with no published port and no route out, behind Caddy, which terminates TLS.
+Exeris runs no public endpoint; `bridge.example.com` is a placeholder.
+
+```sh
+BRIDGE_DOMAIN=bridge.example.com docker compose -f deploy/compose.yaml up -d --build
+```
+
+With `BRIDGE_DOMAIN=localhost`, Caddy issues a certificate from its own local CA, which clients do
+not trust by default (`curl -k`). The bridge counts clients by the address Caddy appends to
+`X-Forwarded-For`; put another proxy or a CDN in front and they all share one allowance. A host
+where Docker forwards connections through its userland proxy (IPv6 to an IPv4-only network,
+rootless mode) hides client addresses from Caddy the same way.
+
+CI builds the image from test fixtures and starts it read-only; it publishes nothing.
+
 ## Try it end to end
 
 Once wired in, the bridge answers ecosystem-introspection questions directly from the `exeris-docs` registry, read from a checkout or, without one, from the bundled snapshot. A representative session — *"list all ADR-024-related context"*:
@@ -273,6 +318,8 @@ scripts/
                              the tarball on a scrubbed environment (CI job `p2-smoke`)
   build-mcpb.mjs             builds the Claude Desktop bundle (.mcpb) from the npm tarball
 server.json                  MCP Registry entry; held equal to package.json by a test
+Dockerfile                   the HTTP transport on distroless Node, built from the packed tarball
+deploy/                      Compose example: the image behind a TLS-terminating proxy
 docs/
   configuration.md           how each EXERIS_* variable resolves
   repo-review-rules.md       this repository's step of the organisation's pull request review

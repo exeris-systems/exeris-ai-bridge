@@ -129,7 +129,8 @@ CORS headers are sent, so a browser page on another origin cannot read the answe
 nothing about the server. `SIGTERM` and `SIGINT` stop accepting connections, give requests in progress five
 seconds, and exit with 0. The log is stderr: the boot summary, the address, the shutdown, a bundled
 document that could not be read, and that a request failed inside the server. It never contains a
-request body, header or address. TLS is the proxy's job.
+request body, header or address. TLS is the proxy's job; the container image and a Compose example
+with a proxy are described in [CONTRIBUTING](../CONTRIBUTING.md#container-image-and-deployment).
 
 ## Resources and prompts
 
