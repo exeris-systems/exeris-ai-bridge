@@ -161,3 +161,61 @@ jobs:
 
       - name: Build, pack, install and interrogate
         run: npm run smoke:p2
+
+  image:
+    # Builds the container image and starts it as deploy/ runs it. Nothing is
+    # pushed. The tarball is packed from the test fixtures, as p2-smoke packs
+    # it, so the job needs neither Maven nor the docs repositories; the image it
+    # builds therefore carries fixture data and is not one to run anywhere else.
+    name: container image (build only)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Pack the tarball from the fixtures
+        run: |
+          set -euo pipefail
+          npm run build
+          node -e 'import("./dist/data/__tests__/docs-ecosystem.js").then((m) => m.writeDocsEcosystemFixture(process.argv[1]))' \
+            "$RUNNER_TEMP/docs-ecosystem"
+          mkdir out
+          EXERIS_MAVEN_REPO="$PWD/test/fixtures/m2" EXERIS_DOCS_SNAPSHOT_SOURCE="$RUNNER_TEMP/docs-ecosystem" \
+            npm pack --pack-destination out
+
+      - name: Build the image
+        run: docker build -t exeris-ai-bridge:ci .
+
+      - name: Start it read-only and call it
+        run: |
+          set -euo pipefail
+          docker run -d --name bridge --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --memory 256m -p 127.0.0.1:8080:8080 exeris-ai-bridge:ci
+          for _ in $(seq 1 60); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' bridge)
+            [ "$status" = healthy ] && break
+            sleep 1
+          done
+          if [ "$status" != healthy ]; then
+            docker logs bridge
+            echo "::error::the container did not become healthy (status: $status)"
+            exit 1
+          fi
+          curl -fsS http://127.0.0.1:8080/mcp \
+            -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"docs-list_adrs","arguments":{}}}' \
+            | tee response.txt
+          grep -q '"result"' response.txt
+          ! grep -q '"isError":true' response.txt
+
+      - name: Check the deployment example
+        run: docker compose -f deploy/compose.yaml config --quiet
