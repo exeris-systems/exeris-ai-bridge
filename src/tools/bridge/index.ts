@@ -75,7 +75,9 @@ function versionTool(config: BridgeConfig, bundle: BundleState): RegisteredTool 
       ok({
         name: "exeris-ai-bridge",
         version: getServerVersion(),
-        node: process.version,
+        // The runtime describes the machine, which is the caller's own only
+        // when the server is local.
+        node: config.hosted === true ? "not reported by the hosted server" : process.version,
         mode: config.mode,
         modeSource: config.modeSource,
         bundle: describeBundle(bundle),

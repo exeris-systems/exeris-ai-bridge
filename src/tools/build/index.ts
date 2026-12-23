@@ -81,7 +81,13 @@ export function registerBuildTools(
     explainArtefactsTool(handle, catalogue),
     getDetachStateTool(handle),
     explainDiagnosticTool(handle),
-    getStarterTool(loadAppStarter(bundle, rootOverride)),
+    // The starter needs no project, but the whole family is local only: a
+    // hosted server answers for none of it.
+    getStarterTool(
+      config.hosted === true && config.project.state === "unavailable"
+        ? config.project
+        : loadAppStarter(bundle, rootOverride),
+    ),
     previewGenerationTool(handle, config.ecosystemRoot, preview, catalogue),
     validateBriefTool(handle, loadBriefSchema(bundle, rootOverride), brief),
   ];
