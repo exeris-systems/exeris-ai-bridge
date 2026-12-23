@@ -307,7 +307,7 @@ export function resolveTypeScriptGenerator(
 
 /**
  * The flag that turns the permission model on: `--permission` from Node 22.13 and 23.5 (where it
- * became stable), `--experimental-permission` before that (Node 20 and 21, and 22 before 22.13).
+ * became stable), `--experimental-permission` before that (22.12, and 23 before 23.5).
  */
 export function nodePermissionFlag(nodeVersion: string = process.versions.node): string {
   const [major = 0, minor = 0] = nodeVersion.split(".").map((part) => Number.parseInt(part, 10));

@@ -307,8 +307,8 @@ export class LspClient {
       // NOTE: the timer is intentionally NOT unref'd. While a request is
       // in-flight it is the one thing that must keep the process alive long
       // enough to deliver the timeout rejection to the awaiting caller; an
-      // unref'd timer let Node's test child exit before firing (node 20/22),
-      // cancelling the timeout test. In production the stdio transport keeps
+      // unref'd timer lets Node's test child exit before firing, which
+      // cancels the timeout test. In production the stdio transport keeps
       // the loop alive regardless, so this costs nothing there.
       this.pending.set(id, { resolve, reject, timer });
       try {

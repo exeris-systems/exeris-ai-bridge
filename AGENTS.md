@@ -16,7 +16,7 @@ operating rules — policies, references, role profiles, skills and workflows �
 
 ## Mission and scope
 
-`exeris-ai-bridge` is a Model Context Protocol server, written in TypeScript for Node 20+, that
+`exeris-ai-bridge` is a Model Context Protocol server, written in TypeScript for Node 22.12+, that
 publishes Exeris ecosystem surfaces to AI agents: the docs/ADR registry, the Studio/LSP bridge,
 kernel introspection, and — for application developers without an ecosystem checkout — the SDK,
 build and capability-manifest views of their own project. It is developer-facing tooling: not part
