@@ -14,7 +14,7 @@ How `@exeris/ai-bridge` resolves its configuration. The short table is in the
 
 ## Resolution never fails
 
-**Every `EXERIS_*` variable is optional, and none of them can stop the server from booting.** Config resolution never fails: a dependency that does not resolve disables its own family and leaves the rest running. The tool surface does not change — `tools/list` always advertises all 34 tools, because 1.0 freezes it under semver and clients cache it — but a call into a disabled family returns a structured `family_unavailable` result naming the reason and the remedy instead of a transport error. A one-line boot summary (`mode=… docs=… lsp=… kernel=… build=… caps=… sdk=…`) goes to stderr, which MCP clients surface in their logs.
+**Every `EXERIS_*` variable is optional, and none of them can stop the server from booting**, except an `EXERIS_AI_BRIDGE_*` one holding a value the server cannot honour ([HTTP transport](#http-transport)). Config resolution never fails: a dependency that does not resolve disables its own family and leaves the rest running. The tool surface does not change — `tools/list` always advertises all 34 tools, because 1.0 freezes it under semver and clients cache it — but a call into a disabled family returns a structured `family_unavailable` result naming the reason and the remedy instead of a transport error. A one-line boot summary (`mode=… docs=… lsp=… kernel=… build=… caps=… sdk=…`) goes to stderr, which MCP clients surface in their logs.
 
 When something is dark, **`bridge-health` is the tool to call**. It reports the resolved mode and every family's state with its reason and remedy, and — for the two families backed by a child process — that process's current state, *without starting it*. A family reports more than its state where there is more to know:
 
@@ -59,7 +59,7 @@ When something is dark, **`bridge-health` is the tool to call**. It reports the 
 
 ### Subscribing to the registry index
 
-The server advertises `resources.subscribe`. Only `exeris://docs/adr-index` is subscribable; any
+Over stdio the server advertises `resources.subscribe`. Only `exeris://docs/adr-index` is subscribable; any
 other URI, including `exeris://sdk/brief-schema`, is rejected as invalid params (`-32602`) with a message naming the one subscribable URI,
 and unsubscribing from a URI that was never subscribed succeeds.
 
@@ -75,6 +75,61 @@ another. While `docs` is available, `bridge-health` reports it on the `docs` fam
 `subscriptions`: `off` (no subscriber), `watching`, `degraded (reason)`, or `static` when the
 snapshot answers. An unavailable `docs` family carries no `subscriptions` field; it reports its
 reason and remedy instead.
+
+## HTTP transport
+
+`EXERIS_AI_BRIDGE_TRANSPORT` is `stdio` (the default) or `http`. With `http` the server speaks MCP
+over Streamable HTTP at `/mcp` and reads nothing from stdin. The older HTTP+SSE transport is not
+offered. These variables are read only then; a value that is malformed or out of range, like an
+unknown transport, stops the start with an error naming the variable, because a listener with other
+limits than the ones asked for is worse than none.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `EXERIS_AI_BRIDGE_HTTP_HOST` | `127.0.0.1` | Address to listen on; `0.0.0.0` in a container |
+| `EXERIS_AI_BRIDGE_HTTP_PORT` | `8080` | Port to listen on; `0` picks a free one, named on stderr |
+| `EXERIS_AI_BRIDGE_HTTP_ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` | Host names accepted in `Host` and in `Origin`, comma-separated, without scheme, port or wildcard. Setting it replaces the default |
+| `EXERIS_AI_BRIDGE_HTTP_TRUST_PROXY` | `false` | `true` when every request arrives through a reverse proxy that appends the client to `X-Forwarded-For` |
+| `EXERIS_AI_BRIDGE_HTTP_RATE_LIMIT` | `120` | Requests per minute and client, 1 to 1,000,000 |
+| `EXERIS_AI_BRIDGE_HTTP_MAX_BODY_BYTES` | `524288` | Largest request body, 1024 to 4,194,304 |
+| `EXERIS_AI_BRIDGE_HTTP_MAX_CONCURRENT` | `64` | JSON-RPC requests served at once, 1 to 1024; one client gets at most a quarter |
+
+**What it serves.** The configuration of the HTTP server is built without looking at the environment
+or the working directory, so no other variable on this page has any effect on it. `docs-*` answers
+from the bundled snapshot, never from a checkout, and `sdk-*` from the bundled reference data.
+`build-*` (`build-get_starter` included), `caps-*`, `kernel-*` and `lsp-*` answer
+`family_unavailable` with the remedy of running the bridge locally. `tools/list` is the same as over
+stdio. Answers do not describe the machine: `bridge-version` withholds the Node version, and an
+unexpected internal error is answered without its message.
+
+**Protocol.** Serving is stateless: every request is answered by its own MCP server and there is no
+session, so `GET` and `DELETE` on `/mcp` answer 405. Protocol revision 2026-07-28 is served beside
+the revisions up to 2025-11-25, which are the ones stdio serves. Absent content is `-32602` on the
+former and `-32002` on the latter, as each revision defines. `resources.subscribe` is not advertised and `resources/subscribe` is
+an unknown method: there is no session to notify, and the content cannot change while the server runs.
+
+**Limits.** A client is the address of its connection, or its /64 network for IPv6; a host that
+holds a larger IPv6 block counts as one client per /64 of it. With
+`EXERIS_AI_BRIDGE_HTTP_TRUST_PROXY` it is the last entry of `X-Forwarded-For`, the one the proxy
+added; earlier entries are what the client claims and are ignored. Leave the setting off when the
+port can be reached without the proxy, and note that behind a proxy with it off, all clients share one
+allowance. A client over its rate gets 429 with `Retry-After`; a JSON-RPC batch counts as many
+requests as it holds, both in the rate and among the requests served at once, so a batch larger than
+one client's share gets 400. The table of clients holds at most 10,000 entries. The server holds at
+most 1024 connections, 128 of them from one client unless a proxy is trusted. A body over the cap
+gets 413 and its connection is cut a second later if it is still sending. More requests at once than
+allowed get 503, or 429 when it is one client's share that is used up. Headers must arrive within 10 seconds, the whole
+request within 30, and the response must be complete within 60 seconds of the headers.
+
+**Host and Origin.** A request whose `Host`, or whose `Origin` when it has one, is not an allowed host
+name gets 403, which protects a server on loopback from pages that rebind their DNS name to it. No
+CORS headers are sent, so a browser page on another origin cannot read the answers either way.
+
+**Running it.** `GET /healthz` answers 200 and `ok` for any `Host`, outside the rate limit, and says
+nothing about the server. `SIGTERM` and `SIGINT` stop accepting connections, give requests in progress five
+seconds, and exit with 0. The log is stderr: the boot summary, the address, the shutdown, a bundled
+document that could not be read, and that a request failed inside the server. It never contains a
+request body, header or address. TLS is the proxy's job.
 
 ## Resources and prompts
 

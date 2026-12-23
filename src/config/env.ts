@@ -154,6 +154,12 @@ export interface KernelConfig {
 }
 
 export interface BridgeConfig {
+  /**
+   * Set when the server answers remote clients (src/config/hosted.ts). What it
+   * says then has to make sense to someone without access to its machine, and
+   * must not describe that machine.
+   */
+  readonly hosted?: true;
   /** The persona the bridge serves: app unless EXERIS_BRIDGE_MODE chose contributor. */
   readonly mode: BridgeMode;
   /** "env" when EXERIS_BRIDGE_MODE pinned the mode, "default" when nothing did. */
