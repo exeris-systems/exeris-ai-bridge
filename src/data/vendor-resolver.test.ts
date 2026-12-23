@@ -241,12 +241,12 @@ function repoWithAllJars(): string {
   const repo = join(tempDir, "valid-repo");
   createFakeArtifact(repo, "exeris-sdk-annotations", "0.13.3");
   createFakeArtifact(repo, "exeris-sdk-source-model", "0.13.3");
-  createFakeArtifact(repo, "exeris-codegen-java", "0.11.0");
-  writeStarterPoms(repo, "0.11.0");
+  createFakeArtifact(repo, "exeris-codegen-java", "0.12.0");
+  writeStarterPoms(repo, "0.12.0");
   return repo;
 }
 
-/** The committed 0.11.0 starter POMs, laid out as a Maven repository holds them. */
+/** The committed 0.12.0 starter POMs, laid out as a Maven repository holds them. */
 function writeStarterPoms(repo: string, version: string, bomPom?: string): void {
   for (const artifactId of ["exeris-app-bom", "exeris-app-parent", "exeris-app-starter"]) {
     const dir = join(repo, "eu", "exeris", artifactId, version);
@@ -258,12 +258,12 @@ function writeStarterPoms(repo: string, version: string, bomPom?: string): void 
 
 test("findArtifactPom resolves a pom-packaged artefact, newest release first", () => {
   const repo = join(tempDir, "pom-repo");
-  writeStarterPoms(repo, "0.11.0");
-  writeStarterPoms(repo, "0.12.0-SNAPSHOT");
-  assert.equal(findArtifactPom(repo, "exeris-app-bom")?.version, "0.11.0");
-  assert.equal(findArtifactPom(repo, "exeris-app-bom", "0.12.0-SNAPSHOT")?.version, "0.12.0-SNAPSHOT");
+  writeStarterPoms(repo, "0.12.0");
+  writeStarterPoms(repo, "0.13.0-SNAPSHOT");
+  assert.equal(findArtifactPom(repo, "exeris-app-bom")?.version, "0.12.0");
+  assert.equal(findArtifactPom(repo, "exeris-app-bom", "0.13.0-SNAPSHOT")?.version, "0.13.0-SNAPSHOT");
   assert.equal(findArtifactPom(repo, "exeris-app-bom", "0.9.0"), null);
-  assert.equal(findArtifactPom(repo, "exeris-app-bom", undefined, { minVersion: "0.12.0" }), null);
+  assert.equal(findArtifactPom(repo, "exeris-app-bom", undefined, { minVersion: "0.13.0" }), null);
 });
 
 test("collectSources vendors the application starter from the BOM POMs", () => {
@@ -274,18 +274,18 @@ test("collectSources vendors the application starter from the BOM POMs", () => {
   });
   const starter = entries.find((e) => e.id === "app-starter");
   assert.ok(starter);
-  assert.equal(starter.sourceArtifact, "eu.exeris:exeris-app-bom:0.11.0");
+  assert.equal(starter.sourceArtifact, "eu.exeris:exeris-app-bom:0.12.0");
   const data = JSON.parse(starter.bytes.toString("utf8"));
   assert.equal(data.appStarterFormat, 1);
-  assert.equal(data.bomVersion, "0.11.0");
-  assert.deepEqual(data.triple, { tooling: "0.11.0", kernel: "0.13.1", sdk: "0.13.3" });
+  assert.equal(data.bomVersion, "0.12.0");
+  assert.deepEqual(data.triple, { tooling: "0.12.0", kernel: "0.13.2", sdk: "0.13.3" });
 });
 
 test("collectSources fails in strict mode when the BOM is absent", () => {
   const repo = join(tempDir, "no-bom-repo");
   createFakeArtifact(repo, "exeris-sdk-annotations", "0.13.3");
   createFakeArtifact(repo, "exeris-sdk-source-model", "0.13.3");
-  createFakeArtifact(repo, "exeris-codegen-java", "0.11.0");
+  createFakeArtifact(repo, "exeris-codegen-java", "0.12.0");
   assert.throws(
     () => collectSources({ repo, strict: true, extractFn: extractWith(CATALOGUE_TEXT) }),
     /exeris-app-bom POM.*EXERIS_TOOLING_VERSION/,
@@ -296,7 +296,7 @@ test("collectSources keeps the other entries in non-strict mode when the BOM is 
   const repo = join(tempDir, "no-bom-repo");
   createFakeArtifact(repo, "exeris-sdk-annotations", "0.13.3");
   createFakeArtifact(repo, "exeris-sdk-source-model", "0.13.3");
-  createFakeArtifact(repo, "exeris-codegen-java", "0.11.0");
+  createFakeArtifact(repo, "exeris-codegen-java", "0.12.0");
   const warnings: string[] = [];
   const entries = collectSources({
     repo,
@@ -312,10 +312,10 @@ test("collectSources refuses a BOM whose versions are not literals", () => {
   const repo = join(tempDir, "expr-bom-repo");
   createFakeArtifact(repo, "exeris-sdk-annotations", "0.13.3");
   createFakeArtifact(repo, "exeris-sdk-source-model", "0.13.3");
-  createFakeArtifact(repo, "exeris-codegen-java", "0.11.0");
+  createFakeArtifact(repo, "exeris-codegen-java", "0.12.0");
   writeStarterPoms(
     repo,
-    "0.11.0",
+    "0.12.0",
     starterPomText("exeris-app-bom").replace("<exeris.sdk.version>0.13.3<", "<exeris.sdk.version>${project.version}<"),
   );
   assert.throws(
@@ -340,7 +340,7 @@ test("collectSources extracts entries when jars are found", () => {
   assert.equal(entries[2].sourceArtifact, "eu.exeris:exeris-sdk-source-model:0.13.3");
   assert.equal(entries[2].bytes.toString("utf8"), BRIEF_SCHEMA_TEXT);
   assert.equal(entries[3].id, "generator-catalogue");
-  assert.equal(entries[3].sourceArtifact, "eu.exeris:exeris-codegen-java:0.11.0");
+  assert.equal(entries[3].sourceArtifact, "eu.exeris:exeris-codegen-java:0.12.0");
   assert.equal(entries[3].bytes.toString("utf8"), CATALOGUE_TEXT);
 });
 
@@ -391,15 +391,15 @@ test("collectSources does not take an SDK jar older than the brief schema", () =
 
 test("the tooling version is pinned separately from the SDK version", () => {
   const repo = repoWithAllJars();
-  createFakeArtifact(repo, "exeris-codegen-java", "0.11.0");
+  createFakeArtifact(repo, "exeris-codegen-java", "0.12.0");
   const entries = collectSources({
     repo,
     explicitVersion: "0.13.3",
-    toolingVersion: "0.11.0",
+    toolingVersion: "0.12.0",
     strict: true,
     extractFn: extractWith(CATALOGUE_TEXT),
   });
-  assert.equal(entries[3].sourceArtifact, "eu.exeris:exeris-codegen-java:0.11.0");
+  assert.equal(entries[3].sourceArtifact, "eu.exeris:exeris-codegen-java:0.12.0");
 });
 
 test("collectSources refuses a generator catalogue of a format it does not read", () => {
@@ -441,7 +441,7 @@ test("collectSources keeps the SDK entries in non-strict mode when the codegen j
 
 test("collectSources keeps the generator catalogue when the SDK jars are missing", () => {
   const repo = join(tempDir, "tooling-only-repo");
-  createFakeArtifact(repo, "exeris-codegen-java", "0.11.0");
+  createFakeArtifact(repo, "exeris-codegen-java", "0.12.0");
   const warnings: string[] = [];
   const entries = collectSources({
     repo,

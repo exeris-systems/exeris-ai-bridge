@@ -18,11 +18,19 @@ export const SUPPORTED_CATALOGUE_FORMAT = 1;
 /** Bundle entry id the catalogue is vendored under. */
 export const GENERATOR_CATALOGUE_ENTRY = "generator-catalogue";
 
+/**
+ * The output trees a row can belong to: the catalogue's `outputRoot` values for
+ * the trees that carry a `.exeris-codegen-manifest` this bridge reads.
+ */
+export const OUTPUT_ROOTS = ["main", "test", "integration-test"] as const;
+
+export type OutputRoot = (typeof OUTPUT_ROOTS)[number];
+
 export interface GeneratorRow {
   readonly id: string;
   readonly generator: string;
   readonly artefact: string;
-  readonly outputRoot: "main" | "test";
+  readonly outputRoot: OutputRoot;
   readonly pathPattern: string;
   readonly pathTemplate: string;
   readonly scope: "entity" | "project";
@@ -47,9 +55,9 @@ export class CatalogueFormatError extends Error {}
  * unknown `catalogueFormat` or a row this build cannot use.
  *
  * Unknown keys are ignored, as the publisher requires of consumers. Rows whose
- * `outputRoot` is neither `main` nor `test` (`ts` is reserved for a catalogue
- * this bridge does not read) are skipped: they describe a tree no manifest this
- * tool reads sits in.
+ * `outputRoot` is not one of {@link OUTPUT_ROOTS} (`ts` is reserved for a
+ * catalogue this bridge does not read) are skipped: they describe a tree no
+ * manifest this tool reads sits in.
  */
 export function parseGeneratorCatalogue(text: string): GeneratorCatalogue {
   let raw: unknown;
@@ -77,7 +85,8 @@ export function parseGeneratorCatalogue(text: string): GeneratorCatalogue {
       throw new CatalogueFormatError("a generator catalogue row is not an object");
     }
     const r = candidate as Record<string, unknown>;
-    if (r.outputRoot !== "main" && r.outputRoot !== "test") continue;
+    const outputRoot = OUTPUT_ROOTS.find((root) => root === r.outputRoot);
+    if (outputRoot === undefined) continue;
     const id = typeof r.id === "string" ? r.id : "<no id>";
     if (
       typeof r.id !== "string" ||
@@ -110,7 +119,7 @@ export function parseGeneratorCatalogue(text: string): GeneratorCatalogue {
       id: r.id,
       generator: r.generator,
       artefact: r.artefact,
-      outputRoot: r.outputRoot,
+      outputRoot,
       pathPattern: r.pathPattern,
       pathTemplate: r.pathTemplate,
       scope: r.scope,

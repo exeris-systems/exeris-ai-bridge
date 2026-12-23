@@ -54,7 +54,7 @@ missing answers with a structured `family_unavailable` result naming the reason 
 
 | Family | Answers | Tools |
 | --- | --- | --- |
-| `build-*` | What your last build emitted, which files codegen owns, what a build diagnostic means, the build files for a new application, what the generator would write now, and whether your discovery briefs are ready; `toolingSkew` says whether your project pins a different tooling release than the bundled generator catalogue | `build-list_domains`, `build-get_domain_metadata`, `build-explain_artefacts`, `build-get_detach_state`, `build-explain_diagnostic`, `build-get_starter`, `build-preview_generation`, `build-validate_brief` |
+| `build-*` | What your last build emitted, which files codegen owns (generated tests and integration tests included), what a build diagnostic means, the build files for a new application, what the generator would write now, and whether your discovery briefs are ready; `toolingSkew` says whether your project pins a different tooling release than the bundled generator catalogue | `build-list_domains`, `build-get_domain_metadata`, `build-explain_artefacts`, `build-get_detach_state`, `build-explain_diagnostic`, `build-get_starter`, `build-preview_generation`, `build-validate_brief` |
 | `caps-*` | The capability composition your build validated | `caps-list_capabilities`, `caps-describe_composition` |
 | `sdk-*` | The SDK's annotations, deprecations, scoping rules and AST schema; whether your project pins a different SDK | `sdk-list_annotations`, `sdk-describe_annotation`, `sdk-list_deprecations`, `sdk-get_scoping_rules`, `sdk-get_ast_schema` |
 | `docs-*` | The Exeris ADRs, the high-level architecture, the whitepaper and the decision templates | `docs-list_adrs`, `docs-get_adr`, `docs-search`, `docs-get_hla`, `docs-get_whitepaper`, `docs-get_template`, `docs-list_repos`, `docs-list_repo_docs`, `docs-get_repo_doc` |
@@ -151,8 +151,9 @@ The package follows semver. Until 1.0, a minor release may change a tool's outpu
 release notes list every change a client may notice. At 1.0 the tool names and input schemas are
 frozen.
 
-Release 0.9.0 vendors `exeris-sdk` 0.13.3 and `exeris-tooling` 0.11.0 into the package; the tooling
-0.11.0 application BOM pins `exeris-kernel` 0.13.1. All three are on Maven Central.
+Release 0.10.0 vendors `exeris-sdk` 0.13.3 and `exeris-tooling` 0.12.0 into the package; the tooling
+0.12.0 application BOM pins `exeris-kernel` 0.13.2. All three are on Maven Central. The TypeScript
+generator of 0.12.0, `@exeris/codegen-ts`, needs Node 22.12 or newer; the bridge itself does not.
 
 ## Links
 
