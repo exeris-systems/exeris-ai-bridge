@@ -39,7 +39,7 @@ The server is also listed in the [MCP Registry](https://registry.modelcontextpro
 
 ## Requirements
 
-- Node 20 or newer.
+- Node 22.12 or newer.
 - `kernel-*` only: JDK 25 or newer, and `eu.exeris:exeris-kernel-diagnostics-cli` in your local
   Maven repository, which a build of an Exeris application puts there.
 - `build-preview_generation` only: for `java`, JDK 25 or newer and `eu.exeris:exeris-codegen-cli`,

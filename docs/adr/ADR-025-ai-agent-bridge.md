@@ -37,7 +37,7 @@ The repo is deliberately named *bridge*, not *mcp*: MCP is the first protocol su
 
 ### Concrete obligations
 
-1. **Repository and layout.** `~/exeris-systems/exeris-ai-bridge/` — public, Apache 2.0, top-level sibling to `exeris-kernel`, `exeris-sdk`, `exeris-tooling`. TypeScript + Node 20+ as the implementation stack (rationale below). Module layout: `src/tools/lsp/`, `src/tools/docs/`, `src/tools/kernel/` for the three initial tool families; `src/server.ts` for the MCP server entry; `src/transport/` for stdio and SSE transports. *(The HTTP transport is Streamable HTTP, not SSE — see the 2026-09-30 amendment "The Hosted Transport Is Streamable HTTP, and the Public Endpoint Serves Public Content Only" below.)*
+1. **Repository and layout.** `~/exeris-systems/exeris-ai-bridge/` — public, Apache 2.0, top-level sibling to `exeris-kernel`, `exeris-sdk`, `exeris-tooling`. TypeScript + Node 20+ as the implementation stack (rationale below). *(The minimum runtime is Node 22.12 — see the 2026-12-23 amendment "Node 22.12 Is the Minimum Runtime" below.)* Module layout: `src/tools/lsp/`, `src/tools/docs/`, `src/tools/kernel/` for the three initial tool families; `src/server.ts` for the MCP server entry; `src/transport/` for stdio and SSE transports. *(The HTTP transport is Streamable HTTP, not SSE — see the 2026-09-30 amendment "The Hosted Transport Is Streamable HTTP, and the Public Endpoint Serves Public Content Only" below.)*
 2. **Three initial tool families.**
    - `lsp:*` — query Studio/LSP for `@ExerisDomain` types, action signatures, codegen artefacts. Talks to `exeris-platform-lsp` over JSON-RPC (LSP-native transport, no new wire format). *(The concrete method names + payload shapes are pinned by the 2026-06-24 amendment "`lsp:*` Binds to the Read-Only `exeris/*` LSP Slice" below: methods are `exeris/domains` / `exeris/domainDescribe` / `exeris/actions`, read-only.)*
    - `docs:*` — search the ADR registry, fetch ADR-NNN content, fetch HLA / whitepaper / template by name. Reads `exeris-docs/` filesystem; no network dependency. *(Without a checkout it reads a bundled registry snapshot instead — see the 2026-09-30 amendment "`docs:*` Serves a Bundled Registry Snapshot When No Checkout Is Present" below.)*
@@ -47,7 +47,7 @@ The repo is deliberately named *bridge*, not *mcp*: MCP is the first protocol su
 5. **Not a capability (ADR-023, ADR-024).** `exeris-ai-bridge` is not a Tier 2 `exeris-caps-*` repository. It does not declare `@Provides` / `@Requires`. It does not enter a composition. It is a developer-facing tool, structurally closer to `exeris-tooling` than to a capability.
 6. **License.** Apache 2.0 — consistent with `exeris-kernel`, `exeris-sdk`, `exeris-tooling`. Agent tooling should be maximally permissive to encourage adoption by third-party agents and IDE plugins; commercial protection of the ecosystem is enforced at the capability and SKU layer per ADR-023, not at the agent-bridge layer.
 7. **Cross-repo link stubs.** Per ADR-020 §2, `exeris-kernel/docs/adr/ADR-025.link.md` and `exeris-platform/docs/adr/ADR-025.link.md` are mandatory. `exeris-ai-bridge/docs/adr/` holds the authoritative copy of this file.
-8. **Sub-repo map update.** `~/exeris-systems/CLAUDE.md` sub-repo map gains a row for `exeris-ai-bridge` with stack `TypeScript / Node 20+, npm` and `Has CLAUDE.md? ✅`. The routing section gains a `AI-agent integration, MCP, agent tooling → exeris-ai-bridge/` entry.
+8. **Sub-repo map update.** `~/exeris-systems/CLAUDE.md` sub-repo map gains a row for `exeris-ai-bridge` with stack `TypeScript / Node 20+, npm` and `Has CLAUDE.md? ✅`. The routing section gains a `AI-agent integration, MCP, agent tooling → exeris-ai-bridge/` entry. *(The minimum runtime is Node 22.12 — see the 2026-12-23 amendment "Node 22.12 Is the Minimum Runtime" below.)*
 
 ## Consequences
 
@@ -417,6 +417,28 @@ Two statements of fact in earlier amendments no longer match what ships. The 202
 - exeris-tooling#430: neither generator contains its writes for a metadata name carrying a path segment.
 - ADR-097 (`exeris-tooling`): the `exeris-codegen-cli` entry point, arguments and exit codes.
 
+## Node 22.12 Is the Minimum Runtime (2026-12-23 amendment)
+
+The obligations above name "Node 20+" as the implementation stack. Node 20 is past its end of life, and `@exeris/codegen-ts` 0.12.0, which `build-preview_generation` runs under the bridge's own Node binary, requires Node 22.12 or newer. A bridge on Node 20 is on an unsupported runtime, and runs that generator outside the range it declares.
+
+### The Decision
+
+1. **The minimum runtime is Node 22.12.** The package declares `engines.node` as `>=22.12.0`, and the MCPB manifest takes its runtime requirement from that field. It replaces "Node 20+" in obligations 1 and 8.
+2. **Continuous integration covers the Node 22 and 24 lines, and the zero-checkout smoke test runs on 22.12.0.**
+3. **The preview keeps both spellings of the permission flag.** `--permission` is stable from Node 22.13 and 23.5; on 22.12 the TypeScript child runs under `--experimental-permission`, with the same grants.
+
+### What this amendment does NOT change
+
+- **The implementation stack.** TypeScript on Node, as a process separate from the Java kernel.
+- **The tool surface.** No tool, input schema or output shape changes.
+- **The preview's containment.** The corpus validation and the permission grants of the 2026-10-28 amendment stand.
+
+### Cross-references for this amendment
+
+- Obligations 1 and 8 above, whose runtime floor this replaces.
+- The 2026-10-28 amendment above, which puts the TypeScript child under Node's permission model.
+- `exeris-codegen-ts/package.json` at `exeris-tooling` v0.12.0: `engines.node` is `>=22.12.0`.
+
 ## The Bridge Runs on the 2.x MCP SDK (2026-12-23 amendment)
 
 Obligation 3 names `@modelcontextprotocol/sdk`. That package is the 1.x maintenance line of the TypeScript SDK; the stable line is 2.x, split into packages, and the server half is `@modelcontextprotocol/server`. The Streamable HTTP transport of the 2026-09-30 amendment is built on the stable line, so stdio moves to it as well.
@@ -426,6 +448,12 @@ Obligation 3 names `@modelcontextprotocol/sdk`. That package is the 1.x maintena
 1. **The bridge depends on `@modelcontextprotocol/server` 2.x** and no longer on the 1.x package.
 2. **Well-formed requests over stdio are answered as before.** Where the 2.x line would change an answer or drop one, the bridge keeps the earlier behaviour: an absent resource answers `-32002`, an error message names its code, and a call still running when the input ends is answered.
 3. **Two answers follow the 2.x SDK, and both changes are accepted.** Request parameters that fail the protocol schema answer `-32602` (invalid params) instead of `-32603` (internal error), and a `tools/call` carrying `params.task` runs the tool instead of being refused with `-32603`. `accepted-api-changes.json` records both.
+
+### Risks and assumptions
+
+- **Assumes:** the 2.x line keeps the low-level `Server`, which registers tools under raw JSON Schemas and is marked deprecated in favour of `McpServer`. Point 2 rests on it.
+- **Risk:** a minor release of the 2.x SDK changes another stdio answer. The lockfile pins the version, and the tests assert the not-found code and the end-of-input behaviour on the wire, so an update that changes either fails before release.
+- **Reversed by:** a 2.x release that removes the low-level `Server` without a replacement that accepts raw JSON Schemas, or a client in use shown to depend on the `-32603` answers. The first reopens point 1; the second restores the earlier answers under point 2.
 
 ### What this amendment does NOT change
 
