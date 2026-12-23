@@ -9,6 +9,7 @@ const catalogue = fixtureCatalogue();
 
 const main = (path: string) => explainArtefact(path, catalogue, "main");
 const tests = (path: string) => explainArtefact(path, catalogue, "test");
+const integrationTests = (path: string) => explainArtefact(path, catalogue, "integration-test");
 const ids = (e: { candidates: readonly { id: string }[] }) => e.candidates.map((c) => c.id);
 
 test("parseCodegenManifest reads the format OutputWriter writes", () => {
@@ -206,6 +207,24 @@ test("the output root decides which rows can match", () => {
 
   assert.equal(main(`${PKG}/handler/StationHandlerTest.java`).catalogueId, null);
   assert.equal(tests(`${PKG}/handler/StationHandler.java`).generator, null);
+});
+
+test("integration-test paths match only the rows of their own root", () => {
+  const crud = integrationTests(`${PKG}/handler/StationCrudIT.java`);
+  assert.equal(crud.catalogueId, "crud-integration-test");
+  assert.equal(crud.generator, "KernelCrudIntegrationTestGenerator");
+  assert.equal(crud.scope, "entity");
+
+  const support = integrationTests("com/example/testsupport/ApplicationUnderTest.java");
+  assert.equal(support.catalogueId, "integration-test-support");
+  assert.equal(support.scope, "project");
+
+  for (const explain of [main, tests]) {
+    assert.equal(explain(`${PKG}/handler/StationCrudIT.java`).catalogueId, null);
+    assert.equal(explain("com/example/testsupport/ApplicationUnderTest.java").catalogueId, null);
+  }
+  assert.equal(integrationTests(`${PKG}/handler/StationHandlerTest.java`).catalogueId, null);
+  assert.equal(integrationTests(`${PKG}/handler/StationHandler.java`).catalogueId, null);
 });
 
 test("test-support doubles are project-scoped, in the test root only", () => {

@@ -362,6 +362,75 @@ test("the generated-test root is reported alongside the main one", async () => {
   assert.equal(test.generator, "KernelHandlerTestGenerator");
 });
 
+const IT_FILES = [
+  "com/example/testsupport/ApplicationUnderTest.java",
+  `${PKG}/handler/StationCrudIT.java`,
+  `${PKG}/handler/DepotCrudIT.java`,
+];
+
+test("the generated integration-test root is explained by its own rows", async () => {
+  const root = generatedProject();
+  writeTree(root, "src/test/generated-it/java", IT_FILES);
+  const payload = JSON.parse(text(await toolsFor(root).get("build-explain_artefacts")!.handler({})));
+  assert.deepEqual(payload.roots[1], { root: "src/test/generated-it/java", generatedFiles: IT_FILES.length });
+  assert.equal(payload.total, L1_FILES.length + IT_FILES.length);
+  const explained = payload.artefacts
+    .filter((a: { root: string }) => a.root === "src/test/generated-it/java")
+    .map((a: { catalogueId: string }) => a.catalogueId);
+  assert.deepEqual(explained.sort(), ["crud-integration-test", "crud-integration-test", "integration-test-support"]);
+  assert.equal(payload.missingOnDisk, undefined);
+
+  const filtered = JSON.parse(
+    text(await toolsFor(root).get("build-explain_artefacts")!.handler({ entity: "Station" })),
+  );
+  const paths = filtered.artefacts.map((a: { path: string }) => a.path);
+  assert.ok(paths.includes(`${PKG}/handler/StationCrudIT.java`));
+  assert.ok(paths.includes("com/example/testsupport/ApplicationUnderTest.java"));
+  assert.ok(!paths.includes(`${PKG}/handler/DepotCrudIT.java`));
+});
+
+test("a project without an integration-test tree reports no such root", async () => {
+  const tools = toolsFor(generatedProject());
+  const explained = JSON.parse(text(await tools.get("build-explain_artefacts")!.handler({})));
+  assert.deepEqual(explained.roots, [{ root: "src/main/generated/java", generatedFiles: L1_FILES.length }]);
+  const state = JSON.parse(text(await tools.get("build-get_detach_state")!.handler({})));
+  assert.deepEqual(state.roots.map((r: { root: string }) => r.root), ["src/main/generated/java"]);
+  assert.ok(!state.evidence.some((e: string) => e.includes("generated-it")));
+});
+
+// Detach moves the main generated root only, so the integration tests stay the
+// pipeline's even after the application sources have been taken over.
+test("the integration-test tree stays pipeline-owned after a detach", async () => {
+  const root = projectWith(BUILT);
+  mkdirSync(join(root, "src/main/java"), { recursive: true });
+  writeFileSync(join(root, "src/main/java/.exeris-codegen-manifest"), manifestBody(L1_FILES));
+  writeTree(root, "src/test/generated-it/java", IT_FILES);
+
+  const payload = JSON.parse(text(await toolsFor(root).get("build-get_detach_state")!.handler({})));
+  assert.equal(payload.state, "l2_detached");
+  assert.deepEqual(payload.roots, [
+    { root: "src/test/generated-it/java", layer: "L1", ownedByPipeline: IT_FILES.length },
+    { root: "src/main/java", layer: "L2", ownedByPipeline: 0 },
+  ]);
+});
+
+test("an integration-test root symlinked outside the project is refused", async () => {
+  const outside = mkdtempSync(join(tmpdir(), "exeris-outside-it-"));
+  roots.push(outside);
+  writeFileSync(join(outside, ".exeris-codegen-manifest"), manifestBody(IT_FILES));
+
+  const root = generatedProject();
+  mkdirSync(join(root, "src/test/generated-it"), { recursive: true });
+  symlinkSync(outside, join(root, "src/test/generated-it/java"));
+
+  const tools = toolsFor(root);
+  for (const name of ["build-explain_artefacts", "build-get_detach_state"]) {
+    const res = await tools.get(name)!.handler({});
+    assert.equal(res.isError, true, name);
+    assert.match(text(res), /sandbox escape/, name);
+  }
+});
+
 test("a manifest path that is gone from disk is reported rather than implied", async () => {
   const root = projectWith(BUILT);
   mkdirSync(join(root, "src/main/generated/java"), { recursive: true });

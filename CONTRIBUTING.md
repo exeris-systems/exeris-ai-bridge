@@ -182,8 +182,9 @@ src/
     build/index.ts           registers the eight build-* tools; build-list_domains,
                              build-get_domain_metadata, build-get_detach_state and
                              build-explain_diagnostic read the annotation processor's own output
-                             in target/classes/exeris-metadata and the codegen output tree in
-                             src/main/generated/java
+                             in target/classes/exeris-metadata and the codegen output trees in
+                             src/main/generated/java, src/test/generated/java and
+                             src/test/generated-it/java
     build/brief-tool.ts      build-validate_brief — docs/briefs/<area>.brief.yaml against the brief schema
                              (the pinned SDK jar's, else the bundled one); brief.ts parses YAML and
                              restates the readiness gate, brief-source.ts reads the emitted metadata
