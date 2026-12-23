@@ -8,7 +8,7 @@
     <parent>
         <groupId>eu.exeris</groupId>
         <artifactId>exeris-app-bom</artifactId>
-        <version>0.11.0</version>
+        <version>0.12.0</version>
         <relativePath>../exeris-app-bom/pom.xml</relativePath>
     </parent>
 
@@ -30,11 +30,19 @@
     <url>https://github.com/exeris-systems/exeris-tooling</url>
 
     <properties>
+        <!-- Failsafe reads skipITs and not skipTests. A build that skips the unit tests skips the
+             integration tests as well, and -DskipITs skips them alone. -->
+        <skipTests>false</skipTests>
+        <skipITs>${skipTests}</skipITs>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <!-- JDK 25 LTS, the floor exeris-tooling builds at: exeris-codegen-maven-plugin loads into
              Maven's own JVM, and generated code compiles at this release. -->
         <maven.compiler.release>25</maven.compiler.release>
+        <!-- The class the application's jar starts, as its manifest's Main-Class. Empty writes no
+             Main-Class: an application that sets none gets a jar java -jar cannot start by itself.
+             exeris:verify-runtime fails when a class named here is not compiled. -->
+        <exeris.mainClass/>
     </properties>
 
     <build>
@@ -66,12 +74,12 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-enforcer-plugin</artifactId>
-                    <version>3.5.0</version>
+                    <version>3.7.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-compiler-plugin</artifactId>
-                    <version>3.14.1</version>
+                    <version>3.16.0</version>
                 </plugin>
                 <!-- Surefire selects the JUnit Platform provider from the test classpath, so the
                      generated tests (ADR-058: JUnit 5 + AssertJ in the application's test scope) run
@@ -79,7 +87,19 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>3.2.5</version>
+                    <version>3.7.0</version>
+                </plugin>
+                <!-- The archiver of this maven-jar-plugin writes no Main-Class for an empty main
+                     class. A later version is verified for that before it replaces this one. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.5.1</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>3.11.0</version>
                 </plugin>
             </plugins>
         </pluginManagement>
@@ -148,9 +168,53 @@
                         <goals>
                             <goal>verify-capabilities</goal>
                             <goal>verify-runtime</goal>
+                            <!-- Publishes META-INF/exeris/contract/ into the jar (ADR-048 Amendment 3);
+                                 -Dexeris.contract.skip=true opts out. -->
+                            <goal>contract</goal>
                         </goals>
                     </execution>
                 </executions>
+            </plugin>
+            <!-- The launchable layout: target/<finalName>.jar names its main class, puts the jars of
+                 target/lib on its class path and grants native access, so java -jar starts the
+                 application from any directory. Both plugin versions are spelled out for the same
+                 reason as the codegen plugin's. -Dmdep.skip=true leaves lib/ unwritten. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.11.0</version>
+                <executions>
+                    <execution>
+                        <id>exeris-copy-dependencies</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/lib</outputDirectory>
+                            <includeScope>runtime</includeScope>
+                            <excludeTypes>pom</excludeTypes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.5.1</version>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <addClasspath>true</addClasspath>
+                            <classpathPrefix>lib/</classpathPrefix>
+                            <useUniqueVersions>false</useUniqueVersions>
+                            <mainClass>${exeris.mainClass}</mainClass>
+                        </manifest>
+                        <manifestEntries>
+                            <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+                        </manifestEntries>
+                    </archive>
+                </configuration>
             </plugin>
             <!-- END exeris build block. -->
         </plugins>
@@ -179,7 +243,7 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-failsafe-plugin</artifactId>
-                        <version>3.2.5</version>
+                        <version>3.7.0</version>
                         <executions>
                             <execution>
                                 <id>exeris-integration-tests</id>

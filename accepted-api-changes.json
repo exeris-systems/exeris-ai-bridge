@@ -1,0 +1,14 @@
+[
+  {
+    "signature": "MCP requests whose params fail the protocol schema (tools/call, resources/read, resources/subscribe, prompts/get, initialize): JSON-RPC error -32602 with a prefixed message, was -32603 with the validation text alone",
+    "since": "0.10",
+    "adr": "ADR-025",
+    "justification": "-32602 is the JSON-RPC code for invalid params, and it is what the 2.x MCP SDK answers. Well-formed requests are unaffected. A client that matched -32603 for a malformed request matches -32602."
+  },
+  {
+    "signature": "tools/call with params.task: the tool runs and its result is returned, was JSON-RPC error -32603 \"Server does not support task creation\"",
+    "since": "0.10",
+    "adr": "ADR-025",
+    "justification": "The bridge declares no task capability, and the 2.x MCP SDK processes such a request as an ordinary call. A client that relied on the refusal reads the server's declared capabilities instead."
+  }
+]

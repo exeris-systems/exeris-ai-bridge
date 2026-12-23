@@ -56,6 +56,12 @@ const SUPPLIED: readonly Supplied[] = [
       "Generated code logs through System.Logger and binds no logging facade; which backend routes it, if any, is the application's choice.",
   },
   {
+    name: "A main class for java -jar",
+    for: ["backend", "both"],
+    reason:
+      "Optional. The parent declares exeris.mainClass empty, which writes a jar with no Main-Class. To start it with java -jar, set the property in the pom.xml to <base package>.Application, the entry point exeris:generate writes. The generator reads the metadata the previous compile left, so in a new project run mvn compile first and mvn package after it; with the property set, a first single-pass build fails with EXT-PLUG-2303.",
+  },
+  {
     name: "The @ExerisDomain sources",
     for: ["backend", "both"],
     reason:
@@ -64,7 +70,7 @@ const SUPPLIED: readonly Supplied[] = [
   {
     name: "Node.js and an npm install",
     for: ["frontend", "both"],
-    reason: `Run npm install, then npm run generate, to get ${CODEGEN_COMMAND} and the Angular application it writes under app/.`,
+    reason: `Node.js 22.12 or newer. Run npm install, then npm run generate, to get ${CODEGEN_COMMAND} and the Angular application it writes under app/.`,
   },
   {
     name: "The backend's DomainMetadata",
@@ -139,8 +145,8 @@ function pomXml(data: AppStarter): string {
     <modelVersion>4.0.0</modelVersion>
 
     <!-- exeris-app-parent runs the annotation processor, binds exeris:generate,
-         exeris:verify-capabilities and exeris:verify-runtime, and puts the generated migrations and
-         OpenAPI document on the classpath. It manages the starter's version. -->
+         exeris:verify-capabilities, exeris:verify-runtime and exeris:contract, and puts the generated
+         migrations and OpenAPI document on the classpath. It manages the starter's version. -->
     <parent>
         <groupId>${parent.groupId}</groupId>
         <artifactId>${parent.artifactId}</artifactId>

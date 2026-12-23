@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
 import { bootSummary, bridgeServerFactory } from "./bridge-server.js";
 import { loadConfig } from "./config/env.js";
@@ -7,7 +6,7 @@ import { hostedBundle, hostedConfig } from "./config/hosted.js";
 import { loadHttpSettings, resolveTransport, StartupError } from "./config/transport.js";
 import { loadBundle } from "./data/bundle.js";
 import { listenHttp, MCP_PATH } from "./http/listener.js";
-import { withoutEnd } from "./protocol/stdio.js";
+import { DrainingStdioTransport } from "./protocol/stdio.js";
 
 async function main(): Promise<void> {
   if (resolveTransport() === "http") await serveHttp();
@@ -25,14 +24,7 @@ async function serveStdio(): Promise<void> {
   const bundle = loadBundle();
   process.stderr.write(bootSummary(config, bundle));
 
-  const server = bridgeServerFactory(config, bundle)();
-  const input = withoutEnd(process.stdin);
-  const previousOnClose = server.onclose;
-  server.onclose = () => {
-    input.release();
-    previousOnClose?.();
-  };
-  await server.connect(new StdioServerTransport(input.stream));
+  await bridgeServerFactory(config, bundle)().connect(new DrainingStdioTransport());
 }
 
 async function serveHttp(): Promise<void> {

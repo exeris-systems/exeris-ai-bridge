@@ -6,7 +6,11 @@ import { resolveProjectToolingVersion } from "../../config/tooling-pin.js";
 import { loadBundle, type BundleState } from "../../data/bundle.js";
 import { loadAppStarter } from "../../data/app-starter.js";
 import { loadBriefSchema } from "../../data/brief-schema.js";
-import { loadGeneratorCatalogue, type CatalogueState } from "../../data/generator-catalogue.js";
+import {
+  loadGeneratorCatalogue,
+  type CatalogueState,
+  type OutputRoot,
+} from "../../data/generator-catalogue.js";
 import { resolveInside, SandboxEscapeError } from "../../fs/sandbox.js";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { RegisteredTool } from "../types.js";
@@ -21,7 +25,9 @@ import {
 import {
   explainArtefact,
   GENERATED_ROOT,
+  GENERATED_TREES,
   GITIGNORE_ENTRY,
+  INTEGRATION_TEST_GENERATED_ROOT,
   MANIFEST_NAME,
   matchesEntity,
   OWNED_ROOT,
@@ -238,7 +244,7 @@ function explainArtefactsTool(handle: BuildFamily, catalogue: CatalogueState): R
     definition: {
       name: "build-explain_artefacts",
       description:
-        "List the files Exeris codegen has generated into this project, each with the generator that produced it and when that generator emits — handlers, services, repositories, domain errors, event publishers, graph projections, sagas, Flyway migrations, OpenAPI specs, and the project-wide bootstrap. Ask this BEFORE hand-writing SQL, a DTO or a controller for an Exeris entity: the build usually already emits it. Optional `entity` narrows to one entity's artefacts. Reports what the pipeline actually emitted, read from its own output manifest and explained by the generator catalogue exeris-tooling publishes with its codegen jar. Each artefact carries `candidates`: every catalogue row that can have written the path, first match first. One candidate means `generator` names it; several mean the path shape is shared and `generator` is null rather than a guess; none means the path is unrecognised. A project that has not run codegen returns present:false.",
+        "List the files Exeris codegen has generated into this project, each with the generator that produced it and when that generator emits — handlers, services, repositories, domain errors, event publishers, graph projections, sagas, Flyway migrations, OpenAPI specs, the project-wide bootstrap, and the generated tests and integration tests (src/test/generated/java and src/test/generated-it/java, where the project has them). Ask this BEFORE hand-writing SQL, a DTO or a controller for an Exeris entity: the build usually already emits it. Optional `entity` narrows to one entity's artefacts. Reports what the pipeline actually emitted, read from its own output manifest and explained by the generator catalogue exeris-tooling publishes with its codegen jar. Each artefact carries `candidates`: every catalogue row that can have written the path, first match first. One candidate means `generator` names it; several mean the path shape is shared and `generator` is null rather than a guess; none means the path is unrecognised. A project that has not run codegen returns present:false.",
       inputSchema: {
         type: "object",
         properties: {
@@ -259,20 +265,17 @@ function explainArtefactsTool(handle: BuildFamily, catalogue: CatalogueState): R
       }
       const filter = typeof entity === "string" ? entity.trim() : null;
 
-      const roots: { root: string; entries: string[] }[] = [];
-      for (const root of [GENERATED_ROOT, TEST_GENERATED_ROOT]) {
+      const roots: { root: string; outputRoot: OutputRoot; entries: string[] }[] = [];
+      for (const { root, outputRoot } of GENERATED_TREES) {
         const manifest = readCodegenManifest(project, root);
         if (manifest.kind === "error") return manifest.result;
-        if (manifest.kind === "ok") roots.push({ root, entries: manifest.entries });
+        if (manifest.kind === "ok") roots.push({ root, outputRoot, entries: manifest.entries });
       }
       if (roots.length === 0) return notGeneratedAnswer();
 
       const generators = catalogue.state === "available" ? catalogue.catalogue : null;
-      const all = roots.flatMap(({ root, entries }) =>
-        entries.map((path) => ({
-          root,
-          ...explainArtefact(path, generators, root === TEST_GENERATED_ROOT ? "test" : "main"),
-        })),
+      const all = roots.flatMap(({ root, outputRoot, entries }) =>
+        entries.map((path) => ({ root, ...explainArtefact(path, generators, outputRoot) })),
       );
       const selected =
         filter === null
@@ -328,7 +331,7 @@ function getDetachStateTool(handle: BuildFamily): RegisteredTool {
     definition: {
       name: "build-get_detach_state",
       description:
-        "Report whether this project's generated code is still pipeline-owned (L1, src/main/generated/java — regenerated on every build, so edits are lost) or has been detached into the developer's own sources (L2, src/main/java — owned, safe to edit). Ask this before editing anything under a generated tree. Returns the state, the observations behind it, and how many files the pipeline claims.",
+        "Report whether this project's generated code is still pipeline-owned (L1, src/main/generated/java — regenerated on every build, so edits are lost) or has been detached into the developer's own sources (L2, src/main/java — owned, safe to edit). exeris:detach moves the main tree only: the generated test trees (src/test/generated/java, src/test/generated-it/java) stay pipeline-owned. Ask this before editing anything under a generated tree. Returns the state, the observations behind it, and how many files the pipeline claims.",
       inputSchema: { type: "object", properties: {} },
     },
     handler: guard("build", handle, async ({ project }) => {
@@ -338,6 +341,8 @@ function getDetachStateTool(handle: BuildFamily): RegisteredTool {
       if (main.kind === "error") return main.result;
       const tests = readCodegenManifest(project, TEST_GENERATED_ROOT);
       if (tests.kind === "error") return tests.result;
+      const integrationTests = readCodegenManifest(project, INTEGRATION_TEST_GENERATED_ROOT);
+      if (integrationTests.kind === "error") return integrationTests.result;
       const promoted = readCodegenManifest(project, OWNED_ROOT);
       if (promoted.kind === "error") return promoted.result;
 
@@ -352,6 +357,16 @@ function getDetachStateTool(handle: BuildFamily): RegisteredTool {
         roots.push({ root: TEST_GENERATED_ROOT, layer: "L1", ownedByPipeline: tests.entries.length });
         evidence.push(
           `${TEST_GENERATED_ROOT}/${MANIFEST_NAME} is present and lists ${tests.entries.length} file(s) — the generated-test root is a separate output tree with its own manifest (ADR-058), and exeris:detach defaults do not cover it.`,
+        );
+      }
+      if (integrationTests.kind === "ok") {
+        roots.push({
+          root: INTEGRATION_TEST_GENERATED_ROOT,
+          layer: "L1",
+          ownedByPipeline: integrationTests.entries.length,
+        });
+        evidence.push(
+          `${INTEGRATION_TEST_GENERATED_ROOT}/${MANIFEST_NAME} is present and lists ${integrationTests.entries.length} file(s) — the generated integration-test root is a separate output tree with its own manifest (ADR-058), and exeris:detach defaults do not cover it.`,
         );
       }
       if (promoted.kind === "ok") {
@@ -550,7 +565,7 @@ function existsInProject(project: ProjectConfig, rel: string): boolean {
 function notGeneratedAnswer() {
   return jsonResult({
     present: false,
-    reason: `This project has no codegen output manifest under ${GENERATED_ROOT} or ${TEST_GENERATED_ROOT}, so Exeris codegen has not written a tree here.`,
+    reason: `This project has no codegen output manifest under ${GENERATED_ROOT}, ${TEST_GENERATED_ROOT} or ${INTEGRATION_TEST_GENERATED_ROOT}, so Exeris codegen has not written a tree here.`,
     remedy:
       "Run `mvn exeris:generate` (bound to generate-sources, so `mvn compile` runs it too). If the project has already run `mvn exeris:detach`, the tree is owned rather than generated — call build-get_detach_state.",
     artefacts: [],

@@ -92,6 +92,15 @@ export function bridgeServerFactory(
     });
 
     registerPrompts(server, config, bundle, bundleRoot);
+
+    // The children exist only for a local client, which has one server. Still
+    // running, they would keep the process alive after that client left.
+    const previousOnClose = server.onclose;
+    server.onclose = () => {
+      lsp?.dispose();
+      kernel?.dispose();
+      previousOnClose?.();
+    };
     return server;
   };
 }

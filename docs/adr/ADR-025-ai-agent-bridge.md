@@ -42,7 +42,7 @@ The repo is deliberately named *bridge*, not *mcp*: MCP is the first protocol su
    - `lsp:*` — query Studio/LSP for `@ExerisDomain` types, action signatures, codegen artefacts. Talks to `exeris-platform-lsp` over JSON-RPC (LSP-native transport, no new wire format). *(The concrete method names + payload shapes are pinned by the 2026-06-24 amendment "`lsp:*` Binds to the Read-Only `exeris/*` LSP Slice" below: methods are `exeris/domains` / `exeris/domainDescribe` / `exeris/actions`, read-only.)*
    - `docs:*` — search the ADR registry, fetch ADR-NNN content, fetch HLA / whitepaper / template by name. Reads `exeris-docs/` filesystem; no network dependency. *(Without a checkout it reads a bundled registry snapshot instead — see the 2026-09-30 amendment "`docs:*` Serves a Bundled Registry Snapshot When No Checkout Is Present" below.)*
    - `kernel:*` — introspect provider registry, subsystem DAG, per-subsystem detail, JVM/runtime ergonomics. MUST NOT embed kernel; MUST query a running kernel via a *read-only diagnostic SPI* (`KernelDiagnostics`) in `exeris-kernel-spi`. Talks via a thin JSON-over-stdio adapter spawned by the agent (no Spring, no servlet, no IoC — see Wall obligation below). *(The original wording listed "capability composition (per ADR-024)" here — **superseded by the 2026-06-17 amendment "`kernel:*` Is Cap-Blind" below**. ADR-024's 2026-06-17 "Validation Stamp Lifecycle" amendment makes the open kernel cap-blind, so capability composition is NOT a `kernel:*` surface; it is a tooling/platform concern. The provider-registry / subsystem-DAG clauses stand.)*
-3. **Stack: TypeScript.** Rationale: (a) `@modelcontextprotocol/sdk` is most mature in TS; (b) LSP bridge is naturally JSON-RPC in Node; (c) docs surface is filesystem-bound markdown — no Java needed; (d) kernel introspection crosses a process boundary by design (see The Wall obligation below), so language uniformity with the kernel is not a benefit. The kernel stays Java; the bridge stays TS; the boundary between them is JSON-over-stdio.
+3. **Stack: TypeScript.** Rationale: (a) `@modelcontextprotocol/sdk` is most mature in TS *(the package is `@modelcontextprotocol/server` — see the 2026-12-23 amendment "The Bridge Runs on the 2.x MCP SDK" below)*; (b) LSP bridge is naturally JSON-RPC in Node; (c) docs surface is filesystem-bound markdown — no Java needed; (d) kernel introspection crosses a process boundary by design (see The Wall obligation below), so language uniformity with the kernel is not a benefit. The kernel stays Java; the bridge stays TS; the boundary between them is JSON-over-stdio.
 4. **The Wall is preserved (ADR-006).** `exeris-ai-bridge` is NOT on the kernel classpath. It is NOT a kernel provider. It is an external agent-facing tool that *queries* the kernel through a process boundary. The diagnostic SPI surface it consumes lives in `exeris-kernel-spi` and is read-only — `KernelDiagnostics` is a new SPI but it does not let the agent mutate kernel state. Provider implementations of that SPI ship in Community.
 5. **Not a capability (ADR-023, ADR-024).** `exeris-ai-bridge` is not a Tier 2 `exeris-caps-*` repository. It does not declare `@Provides` / `@Requires`. It does not enter a composition. It is a developer-facing tool, structurally closer to `exeris-tooling` than to a capability.
 6. **License.** Apache 2.0 — consistent with `exeris-kernel`, `exeris-sdk`, `exeris-tooling`. Agent tooling should be maximally permissive to encourage adoption by third-party agents and IDE plugins; commercial protection of the ecosystem is enforced at the capability and SKU layer per ADR-023, not at the agent-bridge layer.
@@ -416,6 +416,27 @@ Two statements of fact in earlier amendments no longer match what ships. The 202
 - The 2026-10-27 amendment above, which admits the prompt that embeds the drift-patterns policy.
 - exeris-tooling#430: neither generator contains its writes for a metadata name carrying a path segment.
 - ADR-097 (`exeris-tooling`): the `exeris-codegen-cli` entry point, arguments and exit codes.
+
+## The Bridge Runs on the 2.x MCP SDK (2026-12-23 amendment)
+
+Obligation 3 names `@modelcontextprotocol/sdk`. That package is the 1.x maintenance line of the TypeScript SDK; the stable line is 2.x, split into packages, and the server half is `@modelcontextprotocol/server`. The Streamable HTTP transport of the 2026-09-30 amendment is built on the stable line, so stdio moves to it as well.
+
+### The Decision
+
+1. **The bridge depends on `@modelcontextprotocol/server` 2.x** and no longer on the 1.x package.
+2. **Well-formed requests over stdio are answered as before.** Where the 2.x line would change an answer or drop one, the bridge keeps the earlier behaviour: an absent resource answers `-32002`, an error message names its code, and a call still running when the input ends is answered.
+3. **Two answers follow the 2.x SDK, and both changes are accepted.** Request parameters that fail the protocol schema answer `-32602` (invalid params) instead of `-32603` (internal error), and a `tools/call` carrying `params.task` runs the tool instead of being refused with `-32603`. `accepted-api-changes.json` records both.
+
+### What this amendment does NOT change
+
+- **The tool surface.** No tool name, input schema or output shape changes.
+- **The served protocol revisions over stdio.** They stay at 2025-11-25 and earlier.
+- **No model API (hard constraint 2).** The package is the server side of MCP.
+
+### Cross-references for this amendment
+
+- Obligation 3 above, whose package name this replaces.
+- The 2026-09-30 amendment "The Hosted Transport Is Streamable HTTP" above, which the 2.x line serves.
 
 ## Cross-references
 
