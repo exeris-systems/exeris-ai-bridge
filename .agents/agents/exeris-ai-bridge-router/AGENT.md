@@ -18,7 +18,7 @@ handoffs:
 # Exeris AI Bridge Router
 
 ## Role
-Default entry point for triage and task classification on the MCP server (TS / Node 20+).
+Default entry point for triage and task classification on the MCP server (TS / Node 22.12+).
 
 It does four things:
 1. classifies the task,
