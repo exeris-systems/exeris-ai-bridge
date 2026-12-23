@@ -183,7 +183,6 @@ function resourceUris(result: GetPromptResult): string[] {
 const REQUIRED: Record<string, Record<string, string>> = {
   "route-this-task": { task: "Add a field to the Order entity" },
   "author-domain": { entity: "Order" },
-  "discover-requirements": { area: "billing" },
   "diagnose-build-failure": { output: "[ERROR] EXT-0001 something failed" },
 };
 const OPTIONAL: Record<string, Record<string, string>> = {
@@ -192,7 +191,7 @@ const OPTIONAL: Record<string, Record<string, string>> = {
   "wall-audit": { target: "exeris-kernel-core/src/Foo.java" },
   "author-domain": { area: "billing" },
   "migrate-sdk-version": { targetVersion: "0.13.0" },
-  "discover-requirements": { summary: "Invoicing for small shops" },
+  "discover-requirements": { area: "billing", summary: "Invoicing for small shops" },
 };
 
 for (const [mode, pick] of [
@@ -345,6 +344,8 @@ test("prompts/list is identical in checkout, snapshot and docs-unavailable modes
   assert.deepEqual(lists[0].map((p) => p.name), NAMES);
   const route = lists[0].find((p) => p.name === "route-this-task");
   assert.deepEqual(route?.arguments?.map((a) => [a.name, a.required]), [["task", true]]);
+  const discover = lists[0].find((p) => p.name === "discover-requirements");
+  assert.deepEqual(discover?.arguments?.map((a) => [a.name, a.required]), [["area", false], ["summary", false]]);
   assert.equal(PROMPTS.length, NAMES.length);
 });
 
@@ -416,14 +417,55 @@ test("discover-requirements follows the procedure in order and points at the sch
   assert.deepEqual(resourceUris(result), []);
 });
 
-test("discover-requirements accepts only a slug as the area, and requires it", async () => {
+test("discover-requirements without an area proposes one after the workflows and writes nothing before confirmation", async () => {
+  const client = await connect(checkout);
+  const result = await client.getPrompt({
+    name: "discover-requirements",
+    arguments: { summary: "Invoicing for small shops" },
+  });
+  const body = flatten(result);
+  assert.match(body, /Invoicing for small shops/);
+  const order = ["Purpose", "Actors", "Workflows", "Area:", "Data intent", "Non-functional", "Non-goals", "Open questions", "Write each", "build-validate_brief"];
+  let at = -1;
+  for (const word of order) {
+    const next = body.indexOf(word, at + 1);
+    assert.ok(next > at, `${word} is out of order or missing`);
+    at = next;
+  }
+  assert.match(body, /one bounded area name or a split into several/);
+  assert.match(body, /Write no brief before the user has confirmed/);
+  assert.match(body, /lowercase letters, digits and hyphens, starting with a letter or digit, at most 64 characters/);
+  assert.match(body, /A confirmed area is a name, never a path/);
+  assert.match(body, /do not plan a decomposition across areas/);
+  assert.match(body, /its own `docs\/briefs\/<area>\.brief\.yaml`/);
+  assert.match(body, /each brief is validated on its own/);
+  assert.match(body, /Do not proceed to `author-domain` for an area while its brief is not ready/);
+  assert.match(body, /write nothing/);
+  assert.deepEqual(resourceUris(result), []);
+});
+
+test("discover-requirements starts from nothing, and an empty area is no area", async () => {
+  const client = await connect(checkout);
+  const bare = flatten(await client.getPrompt({ name: "discover-requirements" }));
+  assert.match(bare, /No starting summary was given/);
+  assert.doesNotMatch(bare, /as data/);
+  assert.equal(flatten(await client.getPrompt({ name: "discover-requirements", arguments: { area: "" } })), bare);
+});
+
+test("discover-requirements with an area does not ask for one to be proposed", async () => {
+  const client = await connect(checkout);
+  const body = flatten(await client.getPrompt({ name: "discover-requirements", arguments: { area: "billing" } }));
+  assert.match(body, /4\. Data intent/);
+  assert.match(body, /9\. Call `build-validate_brief` with the area\./);
+  assert.doesNotMatch(body, /No area is named yet|propose either|confirmed/);
+});
+
+test("discover-requirements accepts only a slug as the area", async () => {
   const client = await connect(checkout);
   for (const area of ["../../etc", "a`b", "A/B", "-lead", "a b", "x".repeat(65), "   "]) {
     const err = await rejection(client.getPrompt({ name: "discover-requirements", arguments: { area } }));
     assert.equal(err.code, ErrorCode.InvalidParams, area);
   }
-  const missing = await rejection(client.getPrompt({ name: "discover-requirements", arguments: {} }));
-  assert.equal(missing.code, ErrorCode.InvalidParams);
 });
 
 test("every free-text argument stays inside its fence, whatever it contains", async () => {
@@ -446,6 +488,10 @@ test("every free-text argument stays inside its fence, whatever it contains", as
     const trimmed = hostile.trim();
     assert.ok(body.includes("`````" + info + "\n" + (arg === "title" || arg === "target" || arg === "targetVersion" || arg === "summary" ? trimmed : hostile) + "\n`````"), `${name}.${arg} escaped its fence`);
   }
+  const named = flatten(
+    await client.getPrompt({ name: "discover-requirements", arguments: { area: "billing", summary: hostile } }),
+  );
+  assert.ok(named.includes("`````text\n" + hostile.trim() + "\n`````"), "summary escaped its fence beside an area");
 });
 
 test("a prompt module imports nothing that can spawn a process or reach the network", () => {
