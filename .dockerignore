@@ -1,0 +1,5 @@
+# The image is built from the packed tarball and the lockfile. Everything else,
+# .git and any local credentials included, stays out of the build context.
+*
+!package-lock.json
+!out/*.tgz
