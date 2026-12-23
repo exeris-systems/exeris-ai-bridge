@@ -427,6 +427,12 @@ Obligation 3 names `@modelcontextprotocol/sdk`. That package is the 1.x maintena
 2. **Well-formed requests over stdio are answered as before.** Where the 2.x line would change an answer or drop one, the bridge keeps the earlier behaviour: an absent resource answers `-32002`, an error message names its code, and a call still running when the input ends is answered.
 3. **Two answers follow the 2.x SDK, and both changes are accepted.** Request parameters that fail the protocol schema answer `-32602` (invalid params) instead of `-32603` (internal error), and a `tools/call` carrying `params.task` runs the tool instead of being refused with `-32603`. `accepted-api-changes.json` records both.
 
+### Risks and assumptions
+
+- **Assumes:** the 2.x line keeps the low-level `Server`, which registers tools under raw JSON Schemas and is marked deprecated in favour of `McpServer`. Point 2 rests on it.
+- **Risk:** a minor release of the 2.x SDK changes another stdio answer. The lockfile pins the version, and the tests assert the not-found code and the end-of-input behaviour on the wire, so an update that changes either fails before release.
+- **Reversed by:** a 2.x release that removes the low-level `Server` without a replacement that accepts raw JSON Schemas, or a client in use shown to depend on the `-32603` answers. The first reopens point 1; the second restores the earlier answers under point 2.
+
 ### What this amendment does NOT change
 
 - **The tool surface.** No tool name, input schema or output shape changes.
