@@ -5,14 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { Client, InMemoryTransport, ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/client";
 
 import type { BridgeConfig } from "../config/env.js";
 import type { BundleState } from "../data/bundle.js";
 import { registerResources } from "./index.js";
+import { BridgeServer } from "../protocol/server.js";
 
 const DARK = { state: "unavailable" as const, reason: "not under test", remedy: "not under test" };
 const URI = "exeris://sdk/brief-schema";
@@ -72,7 +70,7 @@ const withoutEntry: BundleState = {
 };
 
 async function connect(bundle: BundleState): Promise<Client> {
-  const server = new Server({ name: "test", version: "0" }, { capabilities: { resources: { subscribe: true } } });
+  const server = new BridgeServer({ name: "test", version: "0" }, { capabilities: { resources: { subscribe: true } } });
   registerResources(server, config, bundle, { bundleRoot: work });
   const client = new Client({ name: "test-client", version: "0" });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -81,11 +79,11 @@ async function connect(bundle: BundleState): Promise<Client> {
   return client;
 }
 
-async function rejection(promise: Promise<unknown>): Promise<McpError> {
+async function rejection(promise: Promise<unknown>): Promise<ProtocolError> {
   try {
     await promise;
   } catch (err) {
-    assert.ok(err instanceof McpError, `expected an McpError, got ${String(err)}`);
+    assert.ok(err instanceof ProtocolError, `expected a ProtocolError, got ${String(err)}`);
     return err;
   }
   throw new Error("expected the request to be rejected");
@@ -115,7 +113,7 @@ test("without the entry the resource is not listed and a read says why", async (
     assert.equal(uris.includes("exeris://docs/adr-index"), true);
 
     const err = await rejection(client.readResource({ uri: URI }));
-    assert.equal(err.code, ErrorCode.InternalError);
+    assert.equal(err.code, ProtocolErrorCode.InternalError);
     assert.equal((err.data as { error?: string }).error, "family_unavailable");
     assert.equal((err.data as { family?: string }).family, "sdk");
     assert.ok(((err.data as { remedy?: string }).remedy ?? "").length > 0);
@@ -125,20 +123,20 @@ test("without the entry the resource is not listed and a read says why", async (
 test("a schema of a format this build does not read is not served", async () => {
   const client = await connect(bundleWith(JSON.stringify({ briefSchemaFormat: 2 })));
   const err = await rejection(client.readResource({ uri: URI }));
-  assert.equal(err.code, ErrorCode.InternalError);
+  assert.equal(err.code, ProtocolErrorCode.InternalError);
   assert.match((err.data as { reason: string }).reason, /briefSchemaFormat 2/);
 });
 
 test("a schema that fails its digest is not served", async () => {
   const client = await connect(bundleWith(SCHEMA, "something else"));
   const err = await rejection(client.readResource({ uri: URI }));
-  assert.equal(err.code, ErrorCode.InternalError);
+  assert.equal(err.code, ProtocolErrorCode.InternalError);
   assert.match((err.data as { reason: string }).reason, /integrity/);
 });
 
 test("the brief schema cannot be subscribed to", async () => {
   const client = await connect(bundleWith(SCHEMA));
   const err = await rejection(client.subscribeResource({ uri: URI }));
-  assert.equal(err.code, ErrorCode.InvalidParams);
+  assert.equal(err.code, ProtocolErrorCode.InvalidParams);
   assert.match(err.message, /exeris:\/\/docs\/adr-index/);
 });

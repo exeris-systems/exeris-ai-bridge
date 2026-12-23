@@ -1,4 +1,4 @@
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 
 import type { AppStarter, AppStarterState } from "../../data/app-starter.js";
 import type { RegisteredTool } from "../types.js";

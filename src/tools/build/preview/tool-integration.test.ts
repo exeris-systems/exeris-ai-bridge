@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 
 import type { BridgeConfig } from "../../../config/env.js";
 import { findArtifactJar, resolveLocalRepository } from "../../../config/maven.js";

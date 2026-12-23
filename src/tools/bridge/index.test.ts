@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 
 import type { ResourcesHandle } from "../../resources/index.js";
 import type { BridgeConfig, KernelConfig, LspConfig, Unavailable } from "../../config/env.js";

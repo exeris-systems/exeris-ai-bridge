@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import type { BridgeConfig } from "../../config/env.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import { registerCapsTools } from "./index.js";
 
 const MANIFEST_REL = "src/main/generated/java/cap-manifest.json";

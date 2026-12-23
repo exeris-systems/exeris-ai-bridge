@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 
 import type { BridgeConfig, KernelConfig } from "../config/env.js";
 import { registerKernelTools } from "../tools/kernel/index.js";

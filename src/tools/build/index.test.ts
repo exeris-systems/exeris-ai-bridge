@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { BridgeConfig } from "../../config/env.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { BundleState } from "../../data/bundle.js";
 import { writeCatalogueBundle } from "../../data/__tests__/generator-catalogue-fixture.js";
 import type { RegisteredTool } from "../types.js";

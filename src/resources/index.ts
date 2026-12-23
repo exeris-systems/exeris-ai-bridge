@@ -1,14 +1,6 @@
-import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import {
-  ListResourcesRequestSchema,
-  ListResourceTemplatesRequestSchema,
-  ReadResourceRequestSchema,
-  SubscribeRequestSchema,
-  UnsubscribeRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
-
 import type { BridgeConfig } from "../config/env.js";
 import type { BundleState } from "../data/bundle.js";
+import { BridgeProtocolError, RESOURCE_NOT_FOUND, type BridgeServer } from "../protocol/server.js";
 import { DOCS_RESOURCE_TEMPLATES, DOCS_RESOURCES, readDocsResource } from "./docs.js";
 import { BRIEF_SCHEMA_URI, listSdkResources, readBriefSchemaResource } from "./sdk.js";
 import {
@@ -35,7 +27,7 @@ export interface ResourcesHandle {
  * server and ends when it closes.
  */
 export function registerResources(
-  server: Server,
+  server: BridgeServer,
   config: BridgeConfig,
   bundle: BundleState,
   options: ResourcesOptions = {},
@@ -55,27 +47,34 @@ export function registerResources(
     previousOnClose?.();
   };
 
-  server.setRequestHandler(ListResourcesRequestSchema, () => ({
+  server.setRequestHandler("resources/list", () => ({
     resources: [...DOCS_RESOURCES, ...listSdkResources(bundle)],
   }));
 
-  server.setRequestHandler(ListResourceTemplatesRequestSchema, () => ({
+  server.setRequestHandler("resources/templates/list", () => ({
     resourceTemplates: [...DOCS_RESOURCE_TEMPLATES],
   }));
 
-  server.setRequestHandler(ReadResourceRequestSchema, (request) => ({
-    contents:
-      request.params.uri === BRIEF_SCHEMA_URI
-        ? readBriefSchemaResource(bundle, options.bundleRoot)
-        : readDocsResource(config.docs, request.params.uri),
-  }));
+  server.setRequestHandler("resources/read", (request, ctx) => {
+    try {
+      return {
+        contents:
+          request.params.uri === BRIEF_SCHEMA_URI
+            ? readBriefSchemaResource(bundle, options.bundleRoot)
+            : readDocsResource(config.docs, request.params.uri),
+      };
+    } catch (cause) {
+      if (cause instanceof BridgeProtocolError && cause.code === RESOURCE_NOT_FOUND) server.answerNotFound(ctx.mcpReq.id);
+      throw cause;
+    }
+  });
 
-  server.setRequestHandler(SubscribeRequestSchema, async (request) => {
+  server.setRequestHandler("resources/subscribe", async (request) => {
     await subscriptions.subscribe(request.params.uri);
     return {};
   });
 
-  server.setRequestHandler(UnsubscribeRequestSchema, (request) => {
+  server.setRequestHandler("resources/unsubscribe", (request) => {
     subscriptions.unsubscribe(request.params.uri);
     return {};
   });

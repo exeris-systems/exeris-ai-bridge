@@ -49,13 +49,14 @@
     "prepack": "npm run build && node scripts/vendor-reference-data.mjs --emit --verify --strict"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@modelcontextprotocol/server": "^2.6.0",
     "ajv": "^8.20.0",
     "diff": "^9.0.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^22.20.8",
     "c8": "^12.0.0",
     "eslint": "^10.17.0",

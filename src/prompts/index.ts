@@ -1,13 +1,8 @@
-import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import {
-  ErrorCode,
-  GetPromptRequestSchema,
-  ListPromptsRequestSchema,
-  McpError,
-} from "@modelcontextprotocol/sdk/types.js";
+import { ProtocolErrorCode, type Server } from "@modelcontextprotocol/server";
 
 import type { BridgeConfig } from "../config/env.js";
 import type { BundleState } from "../data/bundle.js";
+import { BridgeProtocolError } from "../protocol/server.js";
 import { authorDomain } from "./author-domain.js";
 import { diagnoseBuildFailure } from "./diagnose-build-failure.js";
 import { discoverRequirements } from "./discover-requirements.js";
@@ -51,15 +46,15 @@ export const PROMPTS: readonly PromptDefinition[] = [
 export function registerPrompts(server: Server, config: BridgeConfig, bundle: BundleState, bundleRoot?: string): void {
   const byName = new Map(PROMPTS.map((p) => [p.name, p]));
 
-  server.setRequestHandler(ListPromptsRequestSchema, () => ({
+  server.setRequestHandler("prompts/list", () => ({
     prompts: PROMPTS.map(toListedPrompt),
   }));
 
-  server.setRequestHandler(GetPromptRequestSchema, (request) => {
+  server.setRequestHandler("prompts/get", (request) => {
     const definition = byName.get(request.params.name);
     if (definition === undefined) {
-      throw new McpError(
-        ErrorCode.InvalidParams,
+      throw new BridgeProtocolError(
+        ProtocolErrorCode.InvalidParams,
         `Unknown prompt "${truncate(request.params.name)}". Expected one of: ${PROMPTS.map((p) => p.name).join(", ")}.`,
       );
     }
@@ -75,8 +70,8 @@ function validateArguments(
   const known = new Set(definition.arguments.map((a) => a.name));
   for (const name of Object.keys(given)) {
     if (!known.has(name)) {
-      throw new McpError(
-        ErrorCode.InvalidParams,
+      throw new BridgeProtocolError(
+        ProtocolErrorCode.InvalidParams,
         `Prompt ${definition.name} has no argument "${truncate(name)}".` +
           (known.size > 0 ? ` Arguments: ${[...known].join(", ")}.` : " It takes no arguments."),
       );
@@ -88,27 +83,27 @@ function validateArguments(
     const value = given[spec.name];
     if (value === undefined) {
       if (spec.required) {
-        throw new McpError(ErrorCode.InvalidParams, `Prompt ${definition.name} requires the argument "${spec.name}".`);
+        throw new BridgeProtocolError(ProtocolErrorCode.InvalidParams, `Prompt ${definition.name} requires the argument "${spec.name}".`);
       }
       continue;
     }
     if (typeof value !== "string") {
-      throw new McpError(ErrorCode.InvalidParams, `Argument "${spec.name}" must be a string.`);
+      throw new BridgeProtocolError(ProtocolErrorCode.InvalidParams, `Argument "${spec.name}" must be a string.`);
     }
     if (value.length > spec.maxLength) {
-      throw new McpError(
-        ErrorCode.InvalidParams,
+      throw new BridgeProtocolError(
+        ProtocolErrorCode.InvalidParams,
         `Argument "${spec.name}" is ${value.length} characters; the limit is ${spec.maxLength}.`,
       );
     }
     if (spec.pattern !== undefined && value !== "" && !spec.pattern.test(value)) {
-      throw new McpError(
-        ErrorCode.InvalidParams,
+      throw new BridgeProtocolError(
+        ProtocolErrorCode.InvalidParams,
         `Argument "${spec.name}" is not accepted: ${spec.patternHint ?? "it does not match the expected form"}.`,
       );
     }
     if (spec.required && value.trim().length === 0) {
-      throw new McpError(ErrorCode.InvalidParams, `Prompt ${definition.name} requires a non-empty "${spec.name}".`);
+      throw new BridgeProtocolError(ProtocolErrorCode.InvalidParams, `Prompt ${definition.name} requires a non-empty "${spec.name}".`);
     }
     out[spec.name] = value;
   }

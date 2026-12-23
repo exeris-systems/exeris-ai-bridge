@@ -1,5 +1,5 @@
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
-import type { Resource, ResourceTemplate } from "@modelcontextprotocol/sdk/types.js";
+import { ProtocolErrorCode } from "@modelcontextprotocol/server";
+import type { Resource, ResourceTemplateType } from "@modelcontextprotocol/server";
 
 import type { DocsConfig, Unavailable } from "../config/env.js";
 import {
@@ -12,6 +12,7 @@ import {
   type DocsContent,
   type TemplateKind,
 } from "../tools/docs/content.js";
+import { BridgeProtocolError, RESOURCE_NOT_FOUND } from "../protocol/server.js";
 
 // The exeris://docs/* resources: the registry tier of docs:* addressed by URI.
 // Content is read through the same functions as the docs-* tools, so a
@@ -25,9 +26,6 @@ import {
 
 const MIME_TYPE = "text/markdown";
 const URI_PREFIX = "exeris://docs/";
-
-/** JSON-RPC code the MCP specification assigns to "resource not found". */
-export const RESOURCE_NOT_FOUND = -32002;
 
 const ADR_INDEX_URI = `${URI_PREFIX}adr-index`;
 const HLA_URI = `${URI_PREFIX}hla`;
@@ -63,7 +61,7 @@ export const DOCS_RESOURCES: readonly Resource[] = [
   },
 ];
 
-export const DOCS_RESOURCE_TEMPLATES: readonly ResourceTemplate[] = [
+export const DOCS_RESOURCE_TEMPLATES: readonly ResourceTemplateType[] = [
   {
     uriTemplate: `${URI_PREFIX}adr/{NNN}`,
     name: "adr",
@@ -106,8 +104,8 @@ function parseDocsUri(uri: string): DocsUri {
   if (template && TEMPLATE_KINDS.includes(template[1] as TemplateKind)) {
     return { kind: "template", template: template[1] as TemplateKind };
   }
-  throw new McpError(
-    ErrorCode.InvalidParams,
+  throw new BridgeProtocolError(
+    ProtocolErrorCode.InvalidParams,
     `Unknown resource URI. Expected exeris://docs/adr-index, exeris://docs/adr/{NNN} (three digits), ` +
       `exeris://docs/hla, exeris://docs/whitepaper or exeris://docs/template/{${TEMPLATE_KINDS.join("|")}}.`,
   );
@@ -128,16 +126,16 @@ export interface ResourceContents {
 export function readDocsResource(docs: DocsConfig | Unavailable, uri: string): ResourceContents[] {
   const target = parseDocsUri(uri);
   if (docs.state === "unavailable") {
-    throw new McpError(
-      ErrorCode.InternalError,
+    throw new BridgeProtocolError(
+      ProtocolErrorCode.InternalError,
       `The docs-* tool family is not available in this environment. ${docs.reason} ${docs.remedy}`,
       { error: "family_unavailable", family: "docs", reason: docs.reason, remedy: docs.remedy },
     );
   }
   const content = readTarget(docs, target);
   if (!content.ok) {
-    throw new McpError(
-      content.kind === "not_found" ? RESOURCE_NOT_FOUND : ErrorCode.InternalError,
+    throw new BridgeProtocolError(
+      content.kind === "not_found" ? RESOURCE_NOT_FOUND : ProtocolErrorCode.InternalError,
       content.message,
       { uri },
     );
