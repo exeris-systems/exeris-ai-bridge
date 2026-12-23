@@ -1,0 +1,15 @@
+{
+	admin off
+	# The local CA of `localhost` cannot be installed into a read-only container.
+	skip_install_trust
+	servers {
+		protocols h1 h2
+	}
+}
+
+# Caddy passes Host through and, trusting no downstream proxy, replaces whatever
+# X-Forwarded-For a client sends with the address of its connection. The bridge
+# relies on both.
+{$BRIDGE_DOMAIN} {
+	reverse_proxy bridge:8080
+}
