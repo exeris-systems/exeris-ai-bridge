@@ -9,7 +9,7 @@ disable-model-invocation: true
 Audit this change against The Wall (ADR-006 + ADR-025).
 
 Wall rules for `exeris-ai-bridge`:
-- This repo is TypeScript and runs in Node 20+.
+- This repo is TypeScript and runs in Node 22.12+.
 - It MUST NOT and CANNOT link into the Java kernel classpath.
 - Kernel access happens through a process boundary (JSON-over-stdio adapter against `KernelDiagnostics` SPI, future `exeris-kernel-diagnostics-cli`).
 - GraalVM, JNI, JNR, native-image embedding, or any "let's just call the Java side directly" path is a hard reject.

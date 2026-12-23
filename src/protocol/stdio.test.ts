@@ -110,3 +110,46 @@ test("a subscribed server exits when its input ends", { timeout: 20_000 }, async
   const [code] = (await once(child, "exit")) as [number | null];
   assert.equal(code, 0);
 });
+
+/** Every message the built server answers a session with, the initialize answer included, by request id. */
+async function session(messages: object[], env: Record<string, string> = {}): Promise<Map<number, { result?: unknown; error?: { code: number; message: string } }>> {
+  const child = spawn(process.execPath, [SERVER], { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, ...env } });
+  let written = "";
+  child.stdout.on("data", (chunk) => (written += String(chunk)));
+  const opening = [INITIALIZE, { jsonrpc: "2.0", method: "notifications/initialized" }];
+  child.stdin.end([...opening, ...messages].map((m) => `${JSON.stringify(m)}\n`).join(""));
+  await once(child, "close");
+  return new Map(written.trim().split("\n").map((line) => JSON.parse(line)).map((m) => [m.id, m]));
+}
+
+test("params that fail the protocol schema are answered with invalid params", { timeout: 20_000 }, async () => {
+  const malformed = [
+    { method: "tools/call", params: { name: 7 } },
+    { method: "resources/read", params: {} },
+    { method: "resources/subscribe", params: {} },
+    { method: "prompts/get", params: {} },
+    { method: "initialize", params: {} },
+  ];
+  const answers = await session(malformed.map((m, i) => ({ jsonrpc: "2.0", id: 10 + i, ...m })));
+  for (const [i, { method }] of malformed.entries()) assert.equal(answers.get(10 + i)?.error?.code, -32602, method);
+});
+
+test("a tools/call that asks for a task runs the tool and answers with its result", { timeout: 20_000 }, async () => {
+  const params = { name: "bridge-version", arguments: {} };
+  const answers = await session([
+    { jsonrpc: "2.0", id: 2, method: "tools/call", params },
+    { jsonrpc: "2.0", id: 3, method: "tools/call", params: { ...params, task: { ttl: 1000 } } },
+  ]);
+  assert.ok(answers.get(2)?.result);
+  assert.deepEqual(answers.get(3)?.result, answers.get(2)?.result);
+});
+
+test("the server ends a child process that would outlive its client", { timeout: 20_000 }, async () => {
+  // A kernel child that answers and then keeps running.
+  const kernel = `process.stdin.on('data',()=>console.log('{"error":"no"}'));setInterval(()=>{},1e6)`;
+  const answers = await session(
+    [{ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "kernel-list_providers", arguments: {} } }],
+    { EXERIS_KERNEL_COMMAND: `${process.execPath} -e ${kernel}` },
+  );
+  assert.ok(answers.has(2));
+});

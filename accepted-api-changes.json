@@ -1,5 +1,11 @@
 [
   {
+    "signature": "package.json engines.node: >=22.12.0, was >=20.0.0",
+    "since": "0.10",
+    "adr": "ADR-025",
+    "justification": "Node 20 is past its end of life, and @exeris/codegen-ts 0.12.0, which build-preview_generation runs under the bridge's own Node binary, declares Node 22.12 or newer. An installation on Node 20 or 21 moves to Node 22.12 or later, or stays on the 0.9 line."
+  },
+  {
     "signature": "MCP requests whose params fail the protocol schema (tools/call, resources/read, resources/subscribe, prompts/get, initialize): JSON-RPC error -32602 with a prefixed message, was -32603 with the validation text alone",
     "since": "0.10",
     "adr": "ADR-025",

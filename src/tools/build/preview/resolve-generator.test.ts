@@ -278,7 +278,7 @@ test("resolver messages carry no absolute paths", () => {
 });
 
 test("the permission flag is --permission from Node 22.13 and 23.5, the experimental one before", () => {
-  for (const v of ["20.0.0", "20.19.0", "21.7.3", "22.12.9", "23.4.0"]) {
+  for (const v of ["22.12.0", "22.12.9", "23.0.0", "23.4.0"]) {
     assert.equal(nodePermissionFlag(v), "--experimental-permission", v);
   }
   for (const v of ["22.13.0", "22.20.1", "23.5.0", "24.0.0", "26.1.0"]) {

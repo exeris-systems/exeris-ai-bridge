@@ -20,7 +20,7 @@ The bridge is a **separate process in a separate language** from the Java kernel
 ```text
 ┌─────────────────────┐      MCP/stdio       ┌────────────────────┐
 │   Agent (Claude,    │ ───────────────────► │ exeris-ai-bridge   │
-│   Cursor, Copilot)  │                      │  (Node 20+, TS)    │
+│   Cursor, Copilot)  │                      │  (Node 22.12+, TS) │
 └─────────────────────┘                      └────────┬───────────┘
                                                       │
                               ┌───────────────────────┼─────────────────────────┐
@@ -41,7 +41,7 @@ agent-SDK adapters, later protocols) live here when they share that responsibili
 
 ## Stack
 
-- **Node 20+**, TypeScript 5.6+, ES2023 target.
+- **Node 22.12+**, TypeScript 6, ES2023 target.
 - [`@modelcontextprotocol/server`](https://www.npmjs.com/package/@modelcontextprotocol/server) for the MCP server runtime; `@modelcontextprotocol/client` drives it in tests.
 - Stdio transport for local agent integration; a stateless Streamable HTTP transport, over `node:http` and the SDK's `createMcpHandler`, for a hosted endpoint serving the public families (`docs-*`, `sdk-*`, `bridge-*`).
 

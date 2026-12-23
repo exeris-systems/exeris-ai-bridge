@@ -6,7 +6,7 @@ description: The Wall by construction review for exeris-ai-bridge. Use whenever 
 # Exeris AI Bridge Wall / Process-Boundary Review
 
 ## Purpose
-Enforce: this repo is TS / Node 20+; it MUST NOT link Java kernel classpath. Kernel access is process-boundary only (JSON-over-stdio against `KernelDiagnostics` adapter).
+Enforce: this repo is TS / Node 22.12+; it MUST NOT link Java kernel classpath. Kernel access is process-boundary only (JSON-over-stdio against `KernelDiagnostics` adapter).
 
 This is The Wall enforced by construction (ADR-006 + ADR-025 §Concrete obligations item 4). Process boundary makes it physically impossible to violate even by accident — that's the design.
 
