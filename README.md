@@ -41,7 +41,9 @@ The server is also listed in the [MCP Registry](https://registry.modelcontextpro
 
 - Node 22.12 or newer.
 - `kernel-*` only: JDK 25 or newer, and `eu.exeris:exeris-kernel-diagnostics-cli` in your local
-  Maven repository, which a build of an Exeris application puts there.
+  Maven repository, at the version of the `exeris-kernel-core` there. An application build does not
+  download it; `mvn dependency:get -Dartifact=eu.exeris:exeris-kernel-diagnostics-cli:<version>` does.
+- `lsp-*` only: JDK 25 or newer, and a runnable `exeris-platform-lsp` jar.
 - `build-preview_generation` only: for `java`, JDK 25 or newer and `eu.exeris:exeris-codegen-cli`,
   at the tooling version your project pins, in your local Maven repository; for `ts`,
   `@exeris/codegen-ts` in your project's own `node_modules`.
@@ -65,7 +67,10 @@ missing answers with a structured `family_unavailable` result naming the reason 
 `docs-list_repos`, `docs-list_repo_docs` and `docs-get_repo_doc` need a checkout of the Exeris
 repositories; the other `docs-*` tools answer from a checkout when there is one, and otherwise from a
 registry snapshot bundled in the package.
-`lsp-*` needs a locally built `exeris-platform-lsp`, which publishes no runnable jar yet.
+`lsp-*` needs `EXERIS_LSP_JAR` or `EXERIS_LSP_COMMAND` outside an ecosystem checkout: download the
+`standalone` jar from the
+[`exeris-platform` releases](https://github.com/exeris-systems/exeris-platform/releases) and point
+`EXERIS_LSP_JAR` at it.
 
 ## Resources
 
@@ -165,8 +170,8 @@ and the upstream releases its bundled data came from. The server also writes a o
 ## Versioning
 
 The package follows semver. Until 1.0, a minor release may change a tool's output shape; the
-release notes list every change a client may notice. At 1.0 the tool names and input schemas are
-frozen.
+release notes list every change a client may notice. At 1.0 the tool names, input schemas and output
+shapes are frozen.
 
 Release 0.10.0 vendors `exeris-sdk` 0.13.3 and `exeris-tooling` 0.12.0 into the package; the tooling
 0.12.0 application BOM pins `exeris-kernel` 0.13.2. All three are on Maven Central. The TypeScript

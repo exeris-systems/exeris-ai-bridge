@@ -4,7 +4,7 @@ type: reference
 visibility: public
 owning-repo: exeris-ai-bridge
 status: active
-last-verified: 2026-11-03
+last-verified: 2026-12-27
 ---
 
 # Contributing to `exeris-ai-bridge`
@@ -33,7 +33,7 @@ The bridge is a **separate process in a separate language** from the Java kernel
                    └──────────────────┘   └──────────────────┘   └──────────────────────────┘
 ```
 
-The diagram shows the sources behind the ecosystem families. The application-developer families need none of them: `build-*` and `caps-*` read the project's own build output, `sdk-*` and `build-get_starter` read the reference data bundled in the package, and `docs-*` answers from a bundled snapshot when there is no `exeris-docs` checkout. One tool starts a further process, per call: `build-preview_generation` runs the project's pinned generator (`java -jar` the `exeris-codegen-cli` jar, or `node` the installed `exeris-gen`) into a scratch directory and removes it when the call returns.
+The diagram shows the sources behind the ecosystem families. The application-developer families need none of them: `build-*` and `caps-*` read the project's own files, mostly its build output, `sdk-*` and `build-get_starter` read the reference data bundled in the package, and `docs-*` answers from a bundled snapshot when there is no `exeris-docs` checkout. One tool starts a further process, per call: `build-preview_generation` runs the project's pinned generator (`java -jar` the `exeris-codegen-cli` jar, or `node` the installed `exeris-gen`) into a scratch directory and removes it when the call returns.
 
 The repository is named *bridge*, not *mcp*: MCP is the first protocol surface, but the mission is
 to bridge Exeris semantic surfaces to AI agents, and adjacent integrations (Claude Skills bundles,
@@ -79,7 +79,7 @@ install run on the same npm that manages the project.
 
 ## Running from a clone
 
-To run from a clone, add an entry to your `.claude/settings.json` MCP servers list. For an application, nothing needs setting — start the agent inside your project and the bridge finds its `pom.xml`:
+To run from a clone, add an entry to your MCP client's `mcpServers` list (for Claude Code, `.mcp.json` in the project root). For an application, nothing needs setting — start the agent inside your project and the bridge finds its `pom.xml`:
 
 ```json
 {
@@ -179,7 +179,7 @@ printf '%s\n' \
   | node dist/server.js
 ```
 
-`tools/list` advertises all 34 tool definitions (9 `docs-*`, 4 `lsp-*`, 4 `kernel-*`, 8 `build-*`, 2 `caps-*`, 5 `sdk-*`, 2 `bridge-*`); `tools/call` on `docs-get_adr` returns the ADR-024 body.
+`tools/list` advertises all 34 tool definitions (9 `docs-*`, 4 `lsp-*`, 4 `kernel-*`, 8 `build-*`, 2 `caps-*`, 5 `sdk-*`, 2 `bridge-*`); `tools/call` on `docs-get_adr` returns the ADR-024 body when there is an `exeris-docs` checkout or a vendored snapshot to read, and `family_unavailable` otherwise.
 
 ## Repository layout
 
@@ -236,12 +236,13 @@ src/
                              per SPI method (cap-blind — no list_capabilities)
     kernel/shapes.ts         KernelDiagnostics wire shapes + validators (Providers/BootstrapDag/
                              Subsystem/RuntimeErgonomics)
-    build/index.ts           registers the eight build-* tools; build-list_domains,
-                             build-get_domain_metadata, build-get_detach_state and
-                             build-explain_diagnostic read the annotation processor's own output
-                             in target/classes/exeris-metadata and the codegen output trees in
-                             src/main/generated/java, src/test/generated/java and
-                             src/test/generated-it/java
+    build/index.ts           registers the eight build-* tools and holds five of them:
+                             build-list_domains and build-get_domain_metadata read the annotation
+                             processor's output in target/classes/exeris-metadata;
+                             build-explain_artefacts and build-get_detach_state read the codegen
+                             output trees (src/main/generated/java, src/test/generated/java,
+                             src/test/generated-it/java; detach state also src/main/java and
+                             .gitignore); build-explain_diagnostic decodes pasted text
     build/brief-tool.ts      build-validate_brief — docs/briefs/<area>.brief.yaml against the brief schema
                              (the pinned SDK jar's, else the bundled one); brief.ts parses YAML and
                              restates the readiness gate, brief-source.ts reads the emitted metadata
@@ -256,8 +257,9 @@ src/
                              what drove it, candidates[] when a path is ambiguous), from the
                              vendored generator catalogue; reads what was emitted, never predicts it
     build/diagnostics.ts     decoding of the build's own diagnostics, keyed on the ADR-095
-                             EXT-<AREA>-<NNNN> identifier (text anchors only for output from
-                             tooling before 0.9.0); an unknown identifier is reported, not guessed
+                             EXT-<AREA>-<NNNN> identifier (text anchors choose between entries
+                             sharing one, and match output from tooling before 0.9.0, which has
+                             none); an unknown identifier is reported, not guessed
     build/diagnostics-catalogue.ts  the identifier catalogue diagnostics.ts looks up
     build/preview/           build-preview_generation, the only tool that starts a generator
       tool.ts                the tool: validate the metadata, resolve the generator, run it, diff
@@ -326,12 +328,12 @@ docs/
   repo-review-rules.md       this repository's step of the organisation's pull request review
   adr/
     ADR-025-ai-agent-bridge.md   Founding ADR (authoritative copy — cross-repo per ADR-020)
-    ADR-0NN.link.md          stubs for the cross-repo decisions this repository consumes
+    ADR-NNN.link.md          stubs for the cross-repo decisions this repository consumes
 ```
 
 ## Releasing
 
-A `v*` tag runs [`release.yml`](.github/workflows/release.yml). Its `package` job is a dry run on every tag, and the whole run for a manual dispatch against an existing tag: it checks the tag against `package.json` and `server.json`, fetches the vendored artefacts with Maven, runs the tests and `smoke:p2`, packs the tarball (prepack vendors, strictly, the SDK reference data, the generator catalogue, the application starter and the docs registry snapshot), builds the `.mcpb` bundle from that tarball, and keeps all three with a `SHA256SUMS` as a workflow artifact. The fetched artefacts are the two `exeris-sdk` jars (`exeris-sdk-annotations`, `exeris-sdk-source-model`), the `exeris-codegen-java` jar and the `exeris-app-bom`, `exeris-app-parent` and `exeris-app-starter` POMs. The job needs two repository variables: `EXERIS_SDK_VERSION` — the released `exeris-sdk` version the annotation catalog, AST schema and brief schema are vendored from (`0.13.3`) — and `EXERIS_TOOLING_VERSION` — the released `exeris-tooling` version the generator catalogue is vendored from, out of `eu.exeris:exeris-codegen-java`, and the application starter from the three POMs (`0.12.0`). Everything is fetched from Maven Central; the secret `PACKAGES_READ_TOKEN` is consulted only for the two SDK jars, and only when set, for a release not yet on Central. The jobs that publish additionally need `RELEASE_PUBLISH`, below.
+A `v*` tag runs [`release.yml`](.github/workflows/release.yml). Its `package` job is a dry run on every tag, and the whole run for a manual dispatch against an existing tag: it checks the tag against `package.json` and `server.json`, fetches the vendored artefacts with Maven, runs the tests and `smoke:p2`, packs the tarball (prepack vendors, strictly, the SDK reference data, the generator catalogue, the application starter and the docs registry snapshot), builds the `.mcpb` bundle from that tarball, and keeps the tarball and the bundle with a `SHA256SUMS` as a workflow artifact. The fetched artefacts are the two `exeris-sdk` jars (`exeris-sdk-annotations`, `exeris-sdk-source-model`), the `exeris-codegen-java` jar and the `exeris-app-bom`, `exeris-app-parent` and `exeris-app-starter` POMs. The job needs two repository variables: `EXERIS_SDK_VERSION` — the released `exeris-sdk` version the annotation catalog, AST schema and brief schema are vendored from (`0.13.3`) — and `EXERIS_TOOLING_VERSION` — the released `exeris-tooling` version the generator catalogue is vendored from, out of `eu.exeris:exeris-codegen-java`, and the application starter from the three POMs (`0.12.0`). Everything is fetched from Maven Central; the secret `PACKAGES_READ_TOKEN` is consulted only for the two SDK jars, and only when set, for a release not yet on Central. The jobs that publish additionally need `RELEASE_PUBLISH`, below.
 
 Publishing runs only for a pushed tag when the repository variable `RELEASE_PUBLISH` is `true`, in two jobs.
 
