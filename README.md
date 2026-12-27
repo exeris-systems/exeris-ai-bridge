@@ -174,8 +174,8 @@ release notes list every change a client may notice. At 1.0 the tool names, inpu
 shapes are frozen.
 
 Release 0.10.0 vendors `exeris-sdk` 0.13.3 and `exeris-tooling` 0.12.0 into the package; the tooling
-0.12.0 application BOM pins `exeris-kernel` 0.13.2. All three are on Maven Central. The TypeScript
-generator of 0.12.0, `@exeris/codegen-ts`, needs Node 22.12 or newer; the bridge itself does not.
+0.12.0 application BOM pins `exeris-kernel` 0.13.2. All three are on Maven Central. The bridge and the
+TypeScript generator of 0.12.0, `@exeris/codegen-ts`, both need Node 22.12 or newer.
 
 ## Links
 
