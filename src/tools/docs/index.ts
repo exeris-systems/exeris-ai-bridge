@@ -79,7 +79,7 @@ type DocsFamily = DocsConfig | Unavailable;
 
 export function registerDocsTools(config: BridgeConfig): RegisteredTool[] {
   const docs = config.docs;
-  const repoDocs = checkoutOnly(docs);
+  const repoDocs = checkoutOnly(docs, config.hosted === true);
   return [
     listAdrsTool(docs),
     getAdrTool(docs),
@@ -98,14 +98,15 @@ export function registerDocsTools(config: BridgeConfig): RegisteredTool[] {
  * carries the registry tier only, so over a snapshot they are dark with their
  * own reason rather than answering from a partial tree as if it were whole.
  */
-function checkoutOnly(handle: DocsFamily): DocsFamily {
+function checkoutOnly(handle: DocsFamily, hosted: boolean): DocsFamily {
   if (handle.state === "unavailable" || handle.source === "checkout") return handle;
   return {
     state: "unavailable",
     reason:
       "The docs-* tools are answering from the documentation snapshot bundled in the package, which carries the ADR registry, the records it links, the HLA, the whitepaper and the templates — not each repository's documentation tree.",
-    remedy:
-      "Set EXERIS_DOCS_ROOT to an exeris-docs checkout with its sibling repositories beside it to browse per-repository documentation.",
+    remedy: hosted
+      ? "Read the documentation in the repository itself, under https://github.com/exeris-systems, or run the bridge locally with an exeris-docs checkout and its sibling repositories."
+      : "Set EXERIS_DOCS_ROOT to an exeris-docs checkout with its sibling repositories beside it to browse per-repository documentation.",
   };
 }
 

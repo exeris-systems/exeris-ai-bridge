@@ -80,6 +80,8 @@ async function main() {
   const lit = await interrogate(project, home, { EXERIS_KERNEL_COMMAND: "/bin/cat" });
   assertSurfaceInvariant(dark, lit);
   assertLadderResolves(lit);
+
+  await assertServesHttp(project, home, dark.tools);
 }
 
 // ---------------------------------------------------------------------------
@@ -513,6 +515,74 @@ function assertLadderResolves({ health }) {
   // Constructed, never spawned: bridge-health is a zero-spawn surface, so the
   // child must still be idle after it has been reported on.
   assert.equal(kernel.transport.state, "not-started");
+}
+
+/**
+ * The installed package as a hosted server: the same tools, docs-* and sdk-*
+ * answered from the bundled data, and the project in the working directory
+ * out of reach even though stdio finds it from there.
+ */
+async function assertServesHttp(project, home, stdioTools) {
+  const child = spawn(join(project, "node_modules", ".bin", "exeris-ai-bridge"), [], {
+    cwd: project,
+    env: {
+      PATH: process.env.PATH,
+      HOME: home,
+      LANG: "C.UTF-8",
+      EXERIS_AI_BRIDGE_TRANSPORT: "http",
+      EXERIS_AI_BRIDGE_HTTP_PORT: "0",
+      EXERIS_KERNEL_COMMAND: "/bin/cat",
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  const exited = new Promise((resolve) => child.once("exit", resolve));
+  try {
+    const url = await listeningUrl(child, exited);
+    const request = async (method, params) => {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      const text = await response.text();
+      const message = JSON.parse(/^data: (.+)$/m.exec(text)?.[1] ?? text);
+      assert.equal(message.error, undefined, `${method} over HTTP failed: ${text}`);
+      return message.result;
+    };
+    const call = (name, args = {}) => request("tools/call", { name, arguments: args });
+
+    assert.deepEqual((await request("tools/list", {})).tools, stdioTools, "tools/list differs over HTTP");
+    for (const [name, args] of [
+      ["docs-get_adr", { number: 3 }],
+      ["sdk-list_annotations", {}],
+      ["bridge-health", {}],
+    ]) {
+      assert.notEqual((await call(name, args)).isError, true, `${name} did not answer over HTTP`);
+    }
+    for (const name of ["build-list_domains", "build-get_starter", "caps-list_capabilities", "kernel-list_providers", "lsp-list_domains"]) {
+      const body = JSON.parse((await call(name)).content[0].text);
+      assert.equal(body.error, "family_unavailable", `${name} must be local only`);
+    }
+  } finally {
+    child.kill("SIGTERM");
+  }
+  assert.equal(await exited, 0, "the HTTP server did not stop cleanly on SIGTERM");
+}
+
+/** The endpoint the server names on stderr once it accepts requests. */
+function listeningUrl(child, exited) {
+  return new Promise((resolve, reject) => {
+    let stderr = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+      const url = /listening on (\S+)/.exec(stderr)?.[1];
+      if (url !== undefined) resolve(url);
+    });
+    child.once("error", reject);
+    void exited.then((code) => reject(new Error(`the HTTP server exited (code=${code})\nstderr:\n${stderr}`)));
+  });
 }
 
 // ---------------------------------------------------------------------------

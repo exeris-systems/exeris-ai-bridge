@@ -19,10 +19,10 @@ import { BridgeProtocolError, RESOURCE_NOT_FOUND } from "../protocol/server.js";
 // checkout, the bundled snapshot and the public-scope policy decide what a
 // resource returns exactly as they decide what a tool returns.
 //
-// The lists are fixed. They do not depend on the docs configuration, on which
-// ADRs exist, or on the mode, for the reason tools/list does not: a client
-// caches them at connect time and the surface is frozen under semver. Whether
-// a URI can be read is answered by resources/read.
+// The URIs listed are fixed. They do not depend on the docs configuration, on
+// which ADRs exist, or on the mode, for the reason tools/list does not: a
+// client caches them at connect time and the surface is frozen under semver.
+// Whether a URI can be read is answered by resources/read.
 
 const MIME_TYPE = "text/markdown";
 const URI_PREFIX = "exeris://docs/";
@@ -34,13 +34,16 @@ const WHITEPAPER_URI = `${URI_PREFIX}whitepaper`;
 const ADR_URI_RE = /^exeris:\/\/docs\/adr\/(\d{3})$/;
 const TEMPLATE_URI_RE = /^exeris:\/\/docs\/template\/([A-Z]+)$/;
 
+const ADR_INDEX_DESCRIPTION =
+  "The ecosystem ADR registry: number, title, owning repo, scope, visibility, status and link of every record.";
+
 export const DOCS_RESOURCES: readonly Resource[] = [
   {
     uri: ADR_INDEX_URI,
     name: "adr-index",
     title: "ADR registry index",
     description:
-      "The ecosystem ADR registry: number, title, owning repo, scope, visibility, status and link of every record. " +
+      `${ADR_INDEX_DESCRIPTION} ` +
       "Subscribable: from an exeris-docs checkout a notification follows each change to the file; " +
       "from the bundled snapshot the content is immutable for the process, so a subscription is accepted and never fires.",
     mimeType: MIME_TYPE,
@@ -60,6 +63,11 @@ export const DOCS_RESOURCES: readonly Resource[] = [
     mimeType: MIME_TYPE,
   },
 ];
+
+/** The same resources, described for a server that takes no subscriptions. */
+export const HOSTED_DOCS_RESOURCES: readonly Resource[] = DOCS_RESOURCES.map((resource) =>
+  resource.uri === ADR_INDEX_URI ? { ...resource, description: ADR_INDEX_DESCRIPTION } : resource,
+);
 
 export const DOCS_RESOURCE_TEMPLATES: readonly ResourceTemplateType[] = [
   {

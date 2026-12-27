@@ -1,6 +1,12 @@
 import type { BridgeConfig } from "./config/env.js";
 import { loadBundle, isSdkAvailable, type BundleState } from "./data/bundle.js";
 
+const HOSTED_NOTE = `
+This is the hosted server. It answers docs-*, sdk-* and bridge-* from content
+bundled at release, and has no access to the user's machine: build-*, caps-*,
+lsp-* and kernel-* need the bridge running locally (\`npx -y @exeris/ai-bridge\`).
+`;
+
 /**
  * What the client hands the model at connect time, before it has called
  * anything.
@@ -73,7 +79,7 @@ Tool names are \`family-tool\`:
   bridge-*  this server itself; never unavailable
 
 Resolved for this session: ${families}.
-
+${config.hosted === true ? HOSTED_NOTE : ""}
 A family whose dependency did not resolve still answers: every call returns
 \`{"error": "family_unavailable"}\` with a reason and a remedy. That is an answer to
 relay, not a transport fault to retry. \`bridge-health\` reports the whole picture.

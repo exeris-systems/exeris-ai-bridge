@@ -43,7 +43,7 @@ agent-SDK adapters, later protocols) live here when they share that responsibili
 
 - **Node 22.12+**, TypeScript 6, ES2023 target.
 - [`@modelcontextprotocol/server`](https://www.npmjs.com/package/@modelcontextprotocol/server) for the MCP server runtime; `@modelcontextprotocol/client` drives it in tests.
-- Stdio transport for local agent integration; a Streamable HTTP transport for a hosted endpoint serving the public families (`docs-*`, `sdk-*`, `bridge-*`) is planned for 0.10.0.
+- Stdio transport for local agent integration; a stateless Streamable HTTP transport, over `node:http` and the SDK's `createMcpHandler`, for a hosted endpoint serving the public families (`docs-*`, `sdk-*`, `bridge-*`).
 
 ## Build & test
 
@@ -51,6 +51,7 @@ agent-SDK adapters, later protocols) live here when they share that responsibili
 npm install
 npm run build
 npm start                    # stdio MCP server
+EXERIS_AI_BRIDGE_TRANSPORT=http npm start   # the same tools on http://127.0.0.1:8080/mcp
 ```
 
 For development with auto-reload:
@@ -139,15 +140,26 @@ printf '%s\n' \
 
 ```text
 src/
-  server.ts                  MCP server entry: composes the tool registries, resources and prompts
-                             over the stdio transport
+  server.ts                  MCP server entry: picks the transport, stdio or HTTP, and starts it
+  bridge-server.ts           the server factory both transports use: composes the tool registries,
+                             resources and prompts
   instructions.ts            the `initialize` instructions handed to the model at connect time
   version.ts                 the package version, read from package.json
   config/env.ts              fail-soft env resolution: modes, per-family availability, launch ladder
+  config/hosted.ts           the configuration served over HTTP: bundled data only, no environment read
+  config/transport.ts        EXERIS_AI_BRIDGE_* — the transport and the HTTP listener's settings
   config/maven.ts            local Maven repository probing — offline, coordinate in / jar path out
   config/pom.ts              bounded, sandboxed pom.xml reading shared by SDK skew and the tooling pin
   config/tooling-pin.ts      the tooling version a project pins — app-parent, codegen plugin, or the
                              installed @exeris/codegen-ts; shared by generator resolution and skew
+  http/
+    listener.ts              Streamable HTTP over node:http: Host and Origin checks, limits, timeouts,
+                             the liveness path, graceful shutdown
+    client.ts                which client a request counts against
+    rate-limit.ts            the per-client rate limit, in a bounded table
+  protocol/
+    server.ts                the SDK server with this bridge's error codes on the wire
+    stdio.ts                 the stdio transport: closes once the input ended and every request is answered
   fs/sandbox.ts              path-sandbox guard — reads resolve under a pinned root
   fs/watch.ts                bounded, root-confined directory watcher with glob matching — the LSP
                              workspace and the docs registry index subscription share it

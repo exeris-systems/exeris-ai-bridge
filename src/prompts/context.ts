@@ -97,10 +97,14 @@ export function ecosystemRoutingMessage(ctx: PromptContext): PromptMessage {
   if (ctx.config.ecosystemRoot === null || docs.state !== "available" || docs.source !== "checkout") {
     return text(
       "Routing data is not available: the top-level routing rules live in the ecosystem's CLAUDE.md, " +
-        "which is read only from an ecosystem checkout, and this bridge has none. Remedy: set " +
-        "EXERIS_DOCS_ROOT to an exeris-docs checkout that sits beside the other Exeris repositories " +
-        "(its parent directory is the ecosystem root), or install the bridge as a sibling of " +
-        "exeris-docs, then request this prompt again. Until then, do not guess the owning " +
+        "which is read only from an ecosystem checkout, and this bridge has none. Remedy: " +
+        (ctx.config.hosted === true
+          ? "run the bridge locally with EXERIS_DOCS_ROOT set to an exeris-docs checkout that sits beside " +
+            "the other Exeris repositories, then request this prompt from it. "
+          : "set EXERIS_DOCS_ROOT to an exeris-docs checkout that sits beside the other Exeris repositories " +
+            "(its parent directory is the ecosystem root), or install the bridge as a sibling of " +
+            "exeris-docs, then request this prompt again. ") +
+        "Until then, do not guess the owning " +
         "repository; say that routing needs a checkout.",
     );
   }
