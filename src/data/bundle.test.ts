@@ -138,7 +138,7 @@ test("an unknown id lists what is there, and says so plainly when nothing is", (
 
   writeManifest([]);
   const empty = unavailable(readBundleEntry(available(loadBundle(root)), "ghost", root));
-  assert.match(empty.remedy, /carries no entries yet/);
+  assert.match(empty.remedy, /carries no entries: .*npm run vendor:data/);
 });
 
 test("a digest mismatch is reported, never served", () => {
