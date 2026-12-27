@@ -131,6 +131,10 @@ in `EXERIS_AI_BRIDGE_HTTP_ALLOWED_HOSTS`. Resource subscriptions are not offered
 answers `ok` for a container's liveness probe. The server speaks plain HTTP; put TLS in front of it.
 Every setting is in the [configuration reference](docs/configuration.md#http-transport).
 
+The repository holds a `Dockerfile` for this transport and a Compose example that puts it behind a
+TLS-terminating proxy; [Contributing](CONTRIBUTING.md#container-image-and-deployment) has the
+commands. Exeris runs no public endpoint, and no image is published: you build and host your own.
+
 ## Configuration
 
 Nothing needs setting for an application. Every variable in this table is optional, and none can stop
