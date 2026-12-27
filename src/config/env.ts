@@ -497,10 +497,10 @@ interface ChildFamilySpec {
 // command line for exactly this reason.
 //
 // The remaining asymmetry is executability: the kernel CLI is published shaded
-// with Main-Class in the manifest, so its m2 rung works. The LSP jar is not
-// executable, so lsp:* has no m2 rung until the companion shading ask lands
-// upstream (ROADMAP cross-repo table, 0.5.0); EXERIS_LSP_JAR still serves
-// anyone who builds a runnable jar themselves.
+// with Main-Class in the manifest, so its m2 rung works. The main LSP jar is not
+// executable. The runnable one carries the `standalone` classifier, which the
+// artefact lookup does not address, so lsp:* has no m2 rung; EXERIS_LSP_JAR
+// names that jar.
 const CHILD_FAMILIES: Record<ChildFamily, ChildFamilySpec> = {
   lsp: {
     artefact: "exeris-platform-lsp",
@@ -702,7 +702,7 @@ function noLaunchSpec(
       ? ""
       : ` The bridge also looks for a published jar in your local Maven repository; ` +
         `"mvn dependency:get -Dartifact=${spec.artifact.target.groupId}:${spec.artifact.target.artifactId}:<version>" ` +
-        `puts one there (it resolves from GitHub Packages, so it needs PACKAGES_READ_TOKEN).`;
+        `puts one there, from Maven Central.`;
   return {
     state: "unavailable",
     reason:

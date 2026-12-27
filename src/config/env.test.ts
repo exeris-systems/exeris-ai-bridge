@@ -466,7 +466,7 @@ test("both children go dark with nothing to launch, naming the rungs that could 
   const kernel = darkOf(loadZeroCheckout({}).kernel);
   assert.match(kernel.reason, /no exeris-kernel-diagnostics-cli jar was found in the local Maven repository/);
   assert.match(kernel.remedy, /mvn dependency:get/);
-  assert.match(kernel.remedy, /PACKAGES_READ_TOKEN/);
+  assert.match(kernel.remedy, /dependency:get .*from Maven Central/);
 });
 
 test("a checkout that lacks the module says so, rather than blaming the checkout's absence", () => {

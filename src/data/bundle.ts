@@ -10,11 +10,9 @@ import { resolveInside, SandboxEscapeError } from "../fs/sandbox.js";
 // package, so an application developer with no ecosystem checkout and no
 // network still gets grounded answers.
 //
-// 0.5.0 builds the mechanism; 0.7.0's sdk:* family fills it with content (the
-// annotation catalog and AST schema, generated at release time from released
-// exeris-sdk artifacts). The bundle therefore ships with ZERO entries today —
-// an empty manifest is a real, honest state, and shipping placeholder content
-// to prove a pipeline works would put fiction in a public package.
+// Its content is generated from released upstream artifacts. A bundle built
+// where none of them was found has an empty manifest: that is a real, honest
+// state, and placeholder content in its place would be fiction.
 //
 // The bundle is GENERATED AT PACK TIME (`prepack`), not committed. That keeps a
 // stale `generatedAt` out of git, and it means the "absent" branch below is the
@@ -139,7 +137,7 @@ export function readBundleEntry(bundle: AvailableBundle, id: string, rootOverrid
       reason: `The bundled reference data has no entry '${id}'.`,
       remedy:
         known.length === 0
-          ? "This bundle carries no entries yet; the reference corpus lands with the sdk:* family."
+          ? "This bundle carries no entries: it was generated without the exeris-sdk jars. Install the published package, or put those jars in the local Maven repository and run npm run vendor:data."
           : `Known entries: ${known.join(", ")}.`,
     };
   }
